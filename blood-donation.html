@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#07182b">
+<title>Mega Blood Donation Camp | Subhas Sangha Kumarghat</title>
+<meta name="description" content="Annual Mega Voluntary Blood Donation Camp organized by Subhas Sangha Club Kumarghat in partnership with Unakoti District Hospital Blood Bank.">
+<link rel="canonical" href="blood-donation.html">
+<link rel="icon" type="image/png" href="club-logo.png">
+
+<!-- Social Sharing Metadata -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Mega Blood Donation Camp · Subhas Sangha Club Kumarghat">
+<meta property="og:description" content="Join our annual voluntary blood donation drive organized with Unakoti District Hospital. Save lives in our community.">
+<meta property="og:image" content="assets/gallery/blood_donation.jpg">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --navy: #061426;
+  --navy2: #0a2036;
+  --panel: #102943;
+  --gold: #e9c982;
+  --teal: #79e0dc;
+  --red: #e74c3c;
+  --ivory: #fff6e4;
+  --muted: #b0bdcd;
+  --border: rgba(233,201,130,.22);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: radial-gradient(ellipse at top right,#153653,transparent 45%), var(--navy);
+  color: var(--ivory);
+  line-height: 1.7;
+}
+a { color: inherit; text-decoration: none; }
+button, input, select, textarea { font: inherit; }
+button, .btn { cursor: pointer; }
+.container { width: min(1140px, 92%); margin: auto; }
+
+header {
+  position: sticky; top: 0; z-index: 100;
+  background: rgba(6,20,38,.96);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(15px);
+}
+.nav {
+  min-height: 78px; display: flex; align-items: center;
+  justify-content: space-between; gap: 20px;
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-logo { width: 52px; height: 52px; display: grid; place-items: center; }
+.brand-logo.fallback { border-radius: 12px; background: linear-gradient(135deg,var(--gold),#a87831); color: var(--navy); font-weight: 700; }
+.brand-logo img { width: 100%; height: 100%; object-fit: contain; }
+.brand h1 { font: 700 17px 'Cinzel',serif; color: var(--gold); }
+.brand small { display: block; color: var(--muted); font-size: 10px; letter-spacing: 2px; }
+.nav-links { display: flex; align-items: center; gap: 18px; }
+.nav-links a { font-size: 12.5px; color: #e5eaf0; }
+.nav-links a:hover, .nav-links a.active { color: var(--gold); }
+.menu-btn { display: none; background: transparent; border: 1px solid var(--border); color: var(--gold); padding: 8px 12px; border-radius: 8px; }
+
+.hero {
+  padding: 70px 18px 45px; text-align: center;
+  background:
+    radial-gradient(circle at 50% 30%, rgba(231,76,60,.14), transparent 45%),
+    linear-gradient(180deg, rgba(16,41,67,.6) 0%, transparent 100%);
+  border-bottom: 1px solid var(--border);
+}
+.eyebrow { color: var(--red); letter-spacing: 3px; font-size: 11px; text-transform: uppercase; font-weight: 700; }
+.hero h1 { font: 700 clamp(30px, 5vw, 48px) 'Cinzel', serif; color: var(--gold); margin: 14px 0; }
+.hero p { max-width: 740px; margin: auto; color: var(--muted); font-size: 15px; }
+
+.stats-row {
+  display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 18px;
+  max-width: 820px; margin: 34px auto 0;
+}
+.stat-box {
+  background: rgba(6,20,38,.85); border: 1px solid var(--border); border-radius: 14px;
+  padding: 18px; text-align: center;
+}
+.stat-box strong { display: block; font: 700 32px 'Cinzel', serif; color: var(--gold); }
+.stat-box span { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+
+section { padding: 50px 0; }
+.section-title { margin-bottom: 24px; }
+.section-title h2 { font: 700 24px 'Cinzel', serif; color: var(--gold); }
+.section-title p { color: var(--muted); font-size: 13.5px; }
+
+.camps-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 22px;
+}
+.camp-card {
+  background: linear-gradient(145deg, #102943, #0a1d32);
+  border: 1px solid var(--border); border-radius: 16px; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: space-between;
+}
+.camp-img {
+  width: 100%; height: 180px; background: #081d33; object-fit: cover;
+}
+.camp-body { padding: 22px; }
+.camp-badge {
+  display: inline-block; padding: 4px 10px; border-radius: 20px;
+  font-size: 11px; font-weight: 700; margin-bottom: 10px;
+}
+.badge-upcoming { background: rgba(121,224,220,.15); color: var(--teal); border: 1px solid rgba(121,224,220,.4); }
+.badge-completed { background: rgba(46,204,113,.15); color: #2ecc71; border: 1px solid rgba(46,204,113,.4); }
+.camp-card h3 { font: 700 18px 'Cinzel', serif; color: var(--gold); margin-bottom: 8px; }
+.camp-meta { font-size: 12px; color: var(--muted); margin-bottom: 12px; line-height: 1.8; }
+.camp-units-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(231,76,60,.14); color: #ff8585; border: 1px solid rgba(231,76,60,.4);
+  padding: 6px 14px; border-radius: 8px; font-weight: 700; font-size: 12px;
+}
+
+/* Donor registration form */
+.donor-form-wrap {
+  background: linear-gradient(145deg, #102943, #0a1d32);
+  border: 1px solid var(--border); border-radius: 20px; padding: 36px 30px;
+  max-width: 800px; margin: 40px auto 70px;
+}
+.donor-form-wrap h2 { font: 700 22px 'Cinzel', serif; color: var(--gold); text-align: center; }
+.donor-form-wrap p { color: var(--muted); font-size: 13px; text-align: center; margin-bottom: 24px; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
+.field { margin-bottom: 16px; }
+.field.full { grid-column: 1 / -1; }
+.field label { display: block; font-size: 12.5px; margin-bottom: 6px; color: #e1e8ef; }
+.field input, .field select, .field textarea {
+  width: 100%; padding: 12px; border-radius: 9px;
+  border: 1px solid #304861; background: #07182b; color: white; outline: none;
+}
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 8px; padding: 13px 22px; border-radius: 10px; border: 0;
+  background: linear-gradient(135deg,#f0d99e,#c99c4d);
+  color: #07182b; font-weight: 700; font-size: 14px; width: 100%;
+}
+.result-box {
+  display: none; padding: 18px; border-radius: 12px; margin-top: 18px;
+  background: rgba(46,204,113,.12); border: 1px solid rgba(46,204,113,.4);
+  color: #d4f7e2; font-size: 13px;
+}
+
+footer { border-top: 1px solid var(--border); padding: 35px 0; background: #04101f; text-align: center; color: var(--muted); font-size: 12px; }
+
+@media(max-width:900px) {
+  .nav-links { display: none; position: absolute; top: 78px; left: 0; right: 0; padding: 20px; background: #07182b; border-bottom: 1px solid var(--border); flex-direction: column; }
+  .nav-links.open { display: flex; }
+  .menu-btn { display: block; }
+  .form-grid { grid-template-columns: 1fr; }
+  .stats-row { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="container nav">
+    <a href="index.html" class="brand">
+      <div class="brand-logo">
+        <img src="club-logo.png" alt="Subhas Sangha logo"
+          onerror="this.style.display='none';this.parentElement.classList.add('fallback');this.parentElement.textContent='SS';">
+      </div>
+      <div>
+        <h1>SUBHAS SANGHA</h1>
+        <small>KUMARGHAT · TRIPURA · ESTD. 1979</small>
+      </div>
+    </a>
+
+    <button class="menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+
+    <nav class="nav-links" id="navLinks">
+      <a href="index.html">Home</a>
+      <a href="index.html#about">About</a>
+      <a href="index.html#activities">Activities</a>
+      <a href="blood-donation.html" class="active" style="color:var(--gold);font-weight:700">Mega Blood Donation Camp</a>
+      <a href="notices.html">Notice Board</a>
+      <a href="gallery.html">Photo Gallery</a>
+      <a href="existing-registration.html">Existing Members ↗</a>
+      <a href="admission.html">Admission ↗</a>
+      <a href="donate.html">Donate ↗</a>
+      <a href="admin.html">Admin ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+  <div class="hero">
+    <div class="eyebrow">Life-Saving Social Welfare Initiative</div>
+    <h1>Mega Voluntary Blood Donation Camp</h1>
+    <p>
+      Organized regularly by Subhas Sangha Club Kumarghat in dedicated collaboration with the Unakoti District Hospital Blood Bank. Every single blood unit collected brings hope to patients battling critical conditions, mothers in emergency childbirth, and road accident trauma survivors.
+    </p>
+
+    <div class="stats-row">
+      <div class="stat-box">
+        <strong id="statCampsHeld">15+</strong>
+        <span>Annual Camps Organized</span>
+      </div>
+      <div class="stat-box">
+        <strong id="statUnitsCollected" style="color:#ff8585">1,400+</strong>
+        <span>Units of Blood Collected</span>
+      </div>
+      <div class="stat-box">
+        <strong id="statLivesSaved" style="color:var(--teal)">4,200+</strong>
+        <span>Potential Lives Impacted</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Camp listings -->
+  <section>
+    <div class="section-title">
+      <h2>Club Blood Donation Camps &amp; Schedules</h2>
+      <p>All camp dates, locations, and collection summaries are managed live from the club administration portal.</p>
+    </div>
+
+    <div class="camps-grid" id="campsContainer">
+      <!-- Dynamically populated from ClubAPI -->
+    </div>
+  </section>
+
+  <!-- Confidential Voluntary Donor Registration -->
+  <div class="donor-form-wrap">
+    <h2>🩸 Pre-Register as a Voluntary Blood Donor</h2>
+    <p>
+      This voluntary donor registry is maintained confidentially by the Subhas Sangha Medical Support Cell solely for voluntary donation coordination. Your information is protected and never published publicly.
+    </p>
+
+    <form id="donorForm">
+      <div class="form-grid">
+        <div class="field">
+          <label for="donorName">Donor Full Name *</label>
+          <input type="text" id="donorName" required placeholder="e.g. Suman Choudhury">
+        </div>
+        <div class="field">
+          <label for="bloodGroup">Blood Group *</label>
+          <select id="bloodGroup" required>
+            <option value="">Select Blood Group</option>
+            <option value="A+">A Positive (A+)</option>
+            <option value="A-">A Negative (A-)</option>
+            <option value="B+">B Positive (B+)</option>
+            <option value="B-">B Negative (B-)</option>
+            <option value="O+">O Positive (O+)</option>
+            <option value="O-">O Negative (O-)</option>
+            <option value="AB+">AB Positive (AB+)</option>
+            <option value="AB-">AB Negative (AB-)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="donorPhone">Contact Phone Number *</label>
+          <input type="tel" id="donorPhone" required placeholder="10-digit mobile number">
+        </div>
+        <div class="field">
+          <label for="donorEmail">Email Address (Optional)</label>
+          <input type="email" id="donorEmail" placeholder="e.g. donor@gmail.com">
+        </div>
+
+        <div class="field">
+          <label for="lastDonation">Date of Last Blood Donation (If any)</label>
+          <input type="date" id="lastDonation">
+        </div>
+        <div class="field">
+          <label for="campSelect">Select Upcoming Camp</label>
+          <select id="campSelect">
+            <option value="">Any Upcoming Mega Camp</option>
+          </select>
+        </div>
+
+        <div class="field full">
+          <label for="medicalNotes">Health Notes / Medication / Availability</label>
+          <textarea id="medicalNotes" rows="2" placeholder="e.g. Willing to donate during emergency calls, no major health conditions"></textarea>
+        </div>
+      </div>
+
+      <div style="font-size:12px;color:var(--muted);margin:14px 0;display:flex;align-items:flex-start;gap:8px">
+        <input type="checkbox" id="consentCheck" required checked style="margin-top:4px">
+        <label for="consentCheck">I voluntarily consent to be contacted by Subhas Sangha Club Kumarghat for voluntary blood donation coordination in accordance with club privacy protocols.</label>
+      </div>
+
+      <button type="submit" class="btn" id="donorSubmitBtn">Submit Voluntary Donor Registration ↗</button>
+    </form>
+
+    <div id="donorResult" class="result-box"></div>
+  </div>
+</main>
+
+<footer>
+  <div class="container">
+    <p>SUBHAS SANGHA CLUB · KUMARGHAT, UNAKOTI DISTRICT, TRIPURA · ESTD. 1979 · REGISTRATION NO.: 9807</p>
+    <p style="margin-top:6px;color:#7f92a7">Mega Voluntary Blood Donation Camp Portal · Managed by Club Administration</p>
+    <div class="owner-credit" style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(233,201,130,0.18);display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;letter-spacing:0.5px;color:#8fa5bc">
+      <span>Website Designed &amp; Developed by <strong style="color:var(--gold,#e9c982);font-weight:600;letter-spacing:0.8px">Souvik Deb</strong></span>
+    </div>
+  </div>
+</footer>
+
+<script src="api.js"></script>
+<script>
+const menuBtn = document.getElementById("menuBtn");
+const navLinks = document.getElementById("navLinks");
+menuBtn.addEventListener("click", () => navLinks.classList.toggle("open"));
+
+// Load Blood Donation Camps dynamically
+async function loadCamps() {
+  const container = document.getElementById("campsContainer");
+  const campSelect = document.getElementById("campSelect");
+  try {
+    const camps = await ClubAPI.getBloodCamps();
+    if (!camps || camps.length === 0) {
+      container.innerHTML = `<p style="color:var(--muted);text-align:center;grid-column:1/-1">No camps announced currently.</p>`;
+      return;
+    }
+
+    container.innerHTML = "";
+    campSelect.innerHTML = `<option value="">Any Upcoming Mega Camp</option>`;
+
+    let totalUnits = 0;
+    camps.forEach(c => {
+      totalUnits += (c.blood_units_collected || 0);
+
+      // Populate select
+      if (c.status === "Upcoming" || c.status === "Published") {
+        const opt = document.createElement("option");
+        opt.value = c.id;
+        opt.textContent = `${c.title} (${c.camp_date})`;
+        campSelect.appendChild(opt);
+      }
+
+      const card = document.createElement("article");
+      card.className = "camp-card";
+      const isUpcoming = c.status === "Upcoming" || c.status === "Published";
+      const badgeClass = isUpcoming ? "badge-upcoming" : "badge-completed";
+      const statusLabel = isUpcoming ? "Upcoming Event" : "Completed Drive";
+
+      card.innerHTML = `
+        <img src="${c.cover_photo || 'club photo.png'}" class="camp-img" alt="${c.title}" onerror="this.src='club photo.png'">
+        <div class="camp-body">
+          <span class="camp-badge ${badgeClass}">${statusLabel}</span>
+          <h3>${c.title}</h3>
+          <div class="camp-meta">
+            📅 Date: <strong>${c.camp_date}</strong><br>
+            📍 Location: <strong>${c.location}</strong><br>
+            🏥 Medical Partner: ${c.organizer_info || 'Unakoti District Hospital Blood Bank'}
+          </div>
+          <p style="font-size:13px;color:var(--muted);margin-bottom:14px">${c.description || ''}</p>
+          ${c.blood_units_collected ? `<div class="camp-units-badge">🩸 ${c.blood_units_collected} Units Collected (${c.donors_count || c.blood_units_collected} Donors)</div>` : `<div style="font-size:12px;color:var(--teal)">✓ Voluntary Donor Registration Active</div>`}
+          ${c.summary_notes ? `<p style="font-size:11.5px;color:var(--muted);margin-top:10px;border-top:1px dashed rgba(233,201,130,.15);padding-top:8px"><em>${c.summary_notes}</em></p>` : ''}
+        </div>
+      `;
+      container.appendChild(card);
+    });
+
+    if (totalUnits > 0) {
+      document.getElementById("statUnitsCollected").textContent = totalUnits + "+";
+      document.getElementById("statLivesSaved").textContent = (totalUnits * 3) + "+";
+    }
+  } catch (e) {
+    container.innerHTML = `<p style="color:var(--muted)">Failed to load camps: ${e.message}</p>`;
+  }
+}
+
+loadCamps();
+
+// Voluntary Donor Registration
+const donorForm = document.getElementById("donorForm");
+const donorResult = document.getElementById("donorResult");
+const submitBtn = document.getElementById("donorSubmitBtn");
+
+donorForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  donorResult.style.display = "none";
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Registering donor...";
+
+  const payload = {
+    camp_id: document.getElementById("campSelect").value || null,
+    donor_name: document.getElementById("donorName").value.trim(),
+    blood_group: document.getElementById("bloodGroup").value,
+    phone: document.getElementById("donorPhone").value.trim(),
+    email: document.getElementById("donorEmail").value.trim(),
+    last_donation_date: document.getElementById("lastDonation").value,
+    medical_notes: document.getElementById("medicalNotes").value.trim()
+  };
+
+  try {
+    const res = await ClubAPI.registerBloodDonor(payload);
+    donorResult.style.display = "block";
+    donorResult.innerHTML = `
+      <h3 style="color:#2ecc71;font:700 16px 'Cinzel',serif;margin-bottom:6px">✓ Voluntary Donor Registration Successful</h3>
+      <p style="font-size:13px">
+        Thank you, <strong>${payload.donor_name}</strong> (${payload.blood_group})! Your details have been securely recorded in the Subhas Sangha Voluntary Donor Registry. Our medical coordination team will contact you prior to the camp.
+      </p>
+    `;
+    donorForm.reset();
+  } catch (err) {
+    donorResult.style.display = "block";
+    donorResult.style.background = "rgba(231,76,60,.12)";
+    donorResult.style.borderColor = "rgba(231,76,60,.4)";
+    donorResult.innerHTML = `<strong style="color:#e74c3c">✕ Registration Error:</strong> ${err.message}`;
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Submit Voluntary Donor Registration ↗";
+  }
+});
+</script>
+
+</body>
+</html>

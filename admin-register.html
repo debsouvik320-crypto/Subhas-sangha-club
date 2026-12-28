@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#07182b">
+<meta name="robots" content="noindex, nofollow">
+<title>Create Admin Account | Admin Panel — Subhas Sangha Club</title>
+<link rel="icon" type="image/png" href="club-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --navy: #061426;
+  --navy2: #0a2036;
+  --panel: #102943;
+  --gold: #e9c982;
+  --teal: #79e0dc;
+  --ivory: #fff6e4;
+  --muted: #b0bdcd;
+  --border: rgba(233,201,130,.22);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  min-height: 100vh;
+  font-family: 'DM Sans', sans-serif;
+  background: var(--navy);
+  color: var(--ivory);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 16px;
+  line-height: 1.7;
+  position: relative;
+  overflow-x: hidden;
+}
+.bg-photo {
+  position: fixed; inset: -4%; z-index: 0;
+  background: url('assets/gallery/durga_puja.jpg') center/cover no-repeat;
+  filter: blur(8px) brightness(0.28) saturate(0.85);
+  animation: slowDrift 28s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.bg-overlay {
+  position: fixed; inset: 0; z-index: 1;
+  background:
+    radial-gradient(ellipse at 85% 30%, rgba(121,224,220,.13), transparent 38%),
+    radial-gradient(ellipse at 15% 85%, rgba(233,201,130,.12), transparent 42%),
+    linear-gradient(135deg, rgba(7,24,43,.90), rgba(12,41,66,.86));
+  pointer-events: none;
+}
+@keyframes slowDrift {
+  from { transform: scale(1.02) translate3d(0, 0, 0); }
+  to { transform: scale(1.08) translate3d(-1.5%, -1%, 0); }
+}
+.auth-card {
+  position: relative; z-index: 2;
+  width: 100%; max-width: 470px;
+  padding: 36px 34px 30px;
+  background: linear-gradient(145deg, rgba(16,41,67,.92), rgba(10,29,50,.96));
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 28px 72px rgba(0,0,0,.55), inset 0 1px 0 rgba(233,201,130,.12);
+  backdrop-filter: blur(16px);
+  animation: cardFadeIn .45s ease;
+}
+@keyframes cardFadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.logo-wrap {
+  width: 72px; height: 72px; margin: 0 auto 12px;
+  display: grid; place-items: center;
+  filter: drop-shadow(0 6px 16px rgba(0,0,0,.4));
+}
+.logo-wrap img { width: 100%; height: 100%; object-fit: contain; }
+.heading {
+  text-align: center;
+  font: 700 23px 'Cinzel', serif;
+  color: var(--gold);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+.subtitle {
+  text-align: center;
+  font: 600 11.5px 'Cinzel', serif;
+  letter-spacing: 2.4px;
+  color: var(--teal);
+  margin-top: 5px;
+}
+.desc {
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+  margin: 10px 0 18px;
+}
+.note-pill {
+  background: rgba(121,224,220,.07);
+  border: 1px solid rgba(121,224,220,.28);
+  color: #d8f7f5;
+  font-size: 12px;
+  line-height: 1.55;
+  padding: 11px 14px;
+  border-radius: 11px;
+  margin-bottom: 18px;
+}
+.field { margin-bottom: 14px; }
+.field label {
+  display: block; font-size: 12px; font-weight: 600;
+  color: #e6ebf1; margin-bottom: 6px;
+}
+.input-wrap { position: relative; }
+.field input {
+  width: 100%; padding: 11px 13px; border-radius: 9px;
+  background: rgba(6,20,38,.9); color: var(--ivory);
+  border: 1px solid #30465d; outline: none; font: inherit; font-size: 13.5px;
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+.field input::placeholder { color: #7e93a8; }
+.field input:focus {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(233,201,130,.12);
+}
+.field input.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-transform: uppercase; letter-spacing: .7px;
+}
+.eye-btn {
+  position: absolute; right: 10px; top: 50%;
+  transform: translateY(-50%);
+  background: none; border: 0; color: var(--muted);
+  cursor: pointer; padding: 4px; font-size: 15px;
+}
+.eye-btn:hover { color: var(--gold); }
+.strength-bar { height: 4px; border-radius: 4px; background: rgba(255,255,255,.08); margin-top: 6px; overflow: hidden; }
+.strength-fill { height: 100%; width: 0%; transition: width .25s ease, background .25s ease; }
+.strength-label { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.btn-gold {
+  width: 100%; padding: 13px 19px; border: 0; border-radius: 10px;
+  background: linear-gradient(135deg, #f1dca6, #c99c4d);
+  color: #07182b; font: inherit; font-weight: 700; font-size: 14px;
+  cursor: pointer; display: inline-flex; align-items: center;
+  justify-content: center; gap: 8px; text-decoration: none; margin-top: 4px;
+  box-shadow: 0 8px 24px rgba(201,156,77,.22);
+  transition: transform .15s ease, opacity .2s ease;
+}
+.btn-gold:hover { opacity: .95; transform: translateY(-1px); }
+.btn-gold:disabled { opacity: .7; cursor: not-allowed; transform: none; }
+.btn-outline {
+  width: 100%; padding: 10px 16px; border-radius: 10px;
+  border: 1px solid var(--border); background: transparent;
+  color: var(--gold); font: inherit; font-size: 13px; font-weight: 600;
+  cursor: pointer; margin-top: 10px;
+}
+.btn-outline:hover { background: rgba(233,201,130,.1); }
+.spinner {
+  width: 15px; height: 15px; border: 2px solid rgba(7,24,43,.3);
+  border-top-color: #07182b; border-radius: 50%; animation: spin .75s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.alert {
+  display: none; margin-top: 14px; padding: 11px 14px;
+  border-radius: 10px; font-size: 12.5px; line-height: 1.5;
+}
+.alert.error { display: block; background: rgba(231,76,60,.12); border: 1px solid rgba(231,76,60,.42); color: #ffcccc; }
+.alert.success { display: block; background: rgba(121,224,220,.09); border: 1px solid rgba(121,224,220,.38); color: #d8f7f5; }
+.steps-list { list-style: none; display: grid; gap: 10px; margin: 14px 0 18px; }
+.steps-list li {
+  display: flex; gap: 10px; align-items: flex-start;
+  padding: 10px 12px; border-radius: 10px;
+  background: rgba(6,20,38,.7); border: 1px solid var(--border);
+  font-size: 12.5px; color: #dbe6f0;
+}
+.step-num {
+  width: 22px; height: 22px; border-radius: 50%;
+  background: linear-gradient(135deg, #f1dca6, #c99c4d); color: #07182b;
+  font-size: 11px; font-weight: 700; display: grid; place-items: center; flex-shrink: 0;
+}
+.divider { height: 1px; background: var(--border); margin: 20px 0 14px; }
+.back-row { text-align: center; font-size: 13px; color: var(--muted); }
+.back-row a { color: var(--teal); font-weight: 600; text-decoration: none; }
+.back-row a:hover { color: var(--gold); text-decoration: underline; }
+.outer-foot { position: relative; z-index: 2; margin-top: 18px; font-size: 11.5px; color: var(--muted); text-align: center; }
+.hidden { display: none !important; }
+@media(max-width: 480px) {
+  .auth-card { padding: 28px 20px 24px; }
+  .heading { font-size: 20px; }
+}
+@media(prefers-reduced-motion: reduce) {
+  .bg-photo, .auth-card { animation: none; }
+}
+</style>
+</head>
+<body>
+<div class="bg-photo" aria-hidden="true"></div>
+<div class="bg-overlay" aria-hidden="true"></div>
+
+<div class="auth-card">
+  <div class="logo-wrap">
+    <img src="club-logo.png" alt="Subhas Sangha Club logo" onerror="this.style.display='none'">
+  </div>
+  <h1 class="heading">Admin Panel</h1>
+  <div class="subtitle">Subhas Sangha Club</div>
+
+  <div id="registerFormView">
+    <p class="desc">Create a first-time administrator account using an authorized club invitation code.</p>
+    <div id="bootstrapHintBanner" class="note-pill" style="display:none;background:rgba(233,201,130,.1);border-color:rgba(233,201,130,.35);color:#f6e7be">
+      <strong>Setting up for the first time?</strong> Initialize your club owner account at <a href="admin-setup.html" style="color:var(--gold);text-decoration:underline;font-weight:700">First Super Admin Setup →</a> to start generating invitation codes.
+    </div>
+    <div class="note-pill">
+      New accounts require a valid <strong>invitation code</strong>, <strong>email verification</strong>, and <strong>Super Admin approval</strong> before dashboard access is granted.
+    </div>
+
+    <form id="adminRegisterForm" novalidate>
+      <div class="field">
+        <label for="regFullName">Full Name</label>
+        <input type="text" id="regFullName" required maxlength="120" placeholder="Enter your full name" autocomplete="name">
+      </div>
+      <div class="field">
+        <label for="regEmail">Email Address</label>
+        <input type="email" id="regEmail" required maxlength="160" placeholder="Enter your email address" autocomplete="email">
+      </div>
+      <div class="field">
+        <label for="regPassword">Create Password</label>
+        <div class="input-wrap">
+          <input type="password" id="regPassword" required minlength="8" placeholder="Minimum 8 characters" autocomplete="new-password" style="padding-right:40px">
+          <button type="button" class="eye-btn" data-target="regPassword" aria-label="Show or hide password">👁</button>
+        </div>
+        <div class="strength-bar"><div class="strength-fill" id="strengthFill"></div></div>
+        <div class="strength-label" id="strengthLabel">Use 8+ characters with uppercase, numbers, or symbols.</div>
+      </div>
+      <div class="field">
+        <label for="regConfirmPassword">Confirm Password</label>
+        <div class="input-wrap">
+          <input type="password" id="regConfirmPassword" required minlength="8" placeholder="Re-enter password" autocomplete="new-password" style="padding-right:40px">
+          <button type="button" class="eye-btn" data-target="regConfirmPassword" aria-label="Show or hide confirm password">👁</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="regInviteCode">Club Invitation Code</label>
+        <input type="text" id="regInviteCode" class="mono" required placeholder="SS-INV-XXXX-XXXX-XXXX" autocomplete="off">
+      </div>
+
+      <button type="submit" class="btn-gold" id="regSubmitBtn">
+        <span id="regBtnText">Create Admin Account</span>
+      </button>
+      <div id="regAlert" class="alert" role="alert"></div>
+    </form>
+  </div>
+
+  <div id="registerSuccessView" class="hidden">
+    <p class="desc" id="successEmailText" style="color:var(--teal);font-weight:600">Registration submitted successfully.</p>
+    <ul class="steps-list">
+      <li><span class="step-num">1</span><div><strong>Account Pending Approval</strong><br>Your account is stored as <em>Pending</em>. Roles are assigned only by a Super Admin.</div></li>
+      <li><span class="step-num">2</span><div><strong>Verify Your Email</strong><br><span id="emailVerifyNote">Check your inbox for the Firebase verification link and click it.</span></div></li>
+      <li><span class="step-num">3</span><div><strong>Wait for Super Admin Approval</strong><br>Once approved, sign in on the Admin Login page with your email and password.</div></li>
+    </ul>
+    <a href="admin.html" class="btn-gold">Back to Login</a>
+    <button type="button" class="btn-outline hidden" id="resendVerifyBtn">Resend Verification Email</button>
+    <div id="resendAlert" class="alert" role="status"></div>
+  </div>
+
+  <div class="divider"></div>
+  <div class="back-row">
+    Already have an account? <a href="admin.html">Back to Login</a>
+  </div>
+</div>
+
+<div class="outer-foot">
+  ESTD. 1979 · Registration No.: 9807 · Kumarghat, Tripura
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="api.js"></script>
+<script>
+document.querySelectorAll('.eye-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const input = document.getElementById(btn.dataset.target);
+    if (!input) return;
+    input.type = input.type === 'password' ? 'text' : 'password';
+    btn.textContent = input.type === 'password' ? '👁' : '🙈';
+  });
+});
+
+const regPass = document.getElementById('regPassword');
+const strengthFill = document.getElementById('strengthFill');
+const strengthLabel = document.getElementById('strengthLabel');
+regPass.addEventListener('input', () => {
+  const val = regPass.value;
+  let score = 0;
+  if (val.length >= 8) score++;
+  if (/[A-Z]/.test(val)) score++;
+  if (/[0-9]/.test(val)) score++;
+  if (/[^A-Za-z0-9]/.test(val)) score++;
+  if (val.length >= 12) score++;
+  strengthFill.style.width = val ? `${Math.min(score * 25, 100)}%` : '0%';
+  if (!val) {
+    strengthLabel.textContent = 'Use 8+ characters with uppercase, numbers, or symbols.';
+    strengthLabel.style.color = 'var(--muted)';
+  } else if (score <= 1) {
+    strengthFill.style.background = '#e74c3c';
+    strengthLabel.textContent = 'Strength: Weak';
+    strengthLabel.style.color = '#ff8b8b';
+  } else if (score === 2) {
+    strengthFill.style.background = '#f39c12';
+    strengthLabel.textContent = 'Strength: Fair';
+    strengthLabel.style.color = '#f5b041';
+  } else {
+    strengthFill.style.background = '#2ecc71';
+    strengthLabel.textContent = 'Strength: Strong';
+    strengthLabel.style.color = '#2ecc71';
+  }
+});
+
+function showAlert(el, msg, type) {
+  el.className = `alert ${type}`;
+  el.textContent = msg;
+}
+
+function setLoading(loading) {
+  const btn = document.getElementById('regSubmitBtn');
+  const txt = document.getElementById('regBtnText');
+  btn.disabled = loading;
+  const old = btn.querySelector('.spinner');
+  if (old) old.remove();
+  if (loading) {
+    const sp = document.createElement('span');
+    sp.className = 'spinner';
+    btn.insertBefore(sp, txt);
+    txt.textContent = 'Creating account...';
+  } else {
+    txt.textContent = 'Create Admin Account';
+  }
+}
+
+// Pre-fill email if provided via invite link (never pass invitation codes in URL!)
+try {
+  const prefillEmail = new URLSearchParams(window.location.search).get('email');
+  if (prefillEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(prefillEmail.trim())) {
+    document.getElementById('regEmail').value = prefillEmail.trim().toLowerCase();
+  }
+} catch (_) {}
+
+// Check if first Super Admin initialization is still available
+if (window.ClubAPI && ClubAPI.getSetupStatus) {
+  ClubAPI.getSetupStatus().then(st => {
+    if (st && !st.initialized) {
+      const b = document.getElementById('bootstrapHintBanner');
+      if (b) b.style.display = 'block';
+    }
+  }).catch(() => {});
+}
+
+document.getElementById('adminRegisterForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const alertBox = document.getElementById('regAlert');
+  alertBox.className = 'alert';
+
+  const fullName = document.getElementById('regFullName').value.trim();
+  const email = document.getElementById('regEmail').value.trim().toLowerCase();
+  const password = document.getElementById('regPassword').value;
+  const confirmPassword = document.getElementById('regConfirmPassword').value;
+  const inviteCode = document.getElementById('regInviteCode').value.trim().toUpperCase();
+
+  if (!fullName || !email || !password || !inviteCode) {
+    return showAlert(alertBox, 'Please fill in all fields including your Club Invitation Code.', 'error');
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return showAlert(alertBox, 'Please enter a valid email address.', 'error');
+  }
+  if (password.length < 8) {
+    return showAlert(alertBox, 'Password must be at least 8 characters long.', 'error');
+  }
+  if (password !== confirmPassword) {
+    return showAlert(alertBox, 'Passwords do not match.', 'error');
+  }
+
+  setLoading(true);
+  try {
+    await ClubAPI.registerAdmin({
+      full_name: fullName,
+      email,
+      password,
+      confirm_password: confirmPassword,
+      invitation_code: inviteCode
+    });
+
+    const hasFb = typeof firebase !== 'undefined' && firebase.auth &&
+                  typeof window.isFirebaseConfigured === 'function' && window.isFirebaseConfigured();
+    if (hasFb) {
+      try {
+        if (typeof window.initFirebaseApp === 'function') window.initFirebaseApp();
+        const cred = await firebase.auth().createUserWithEmailAndPassword(email, password);
+        try { await cred.user.updateProfile({ displayName: fullName }); } catch (_) {}
+        await cred.user.sendEmailVerification();
+        await firebase.auth().signOut();
+        document.getElementById('emailVerifyNote').textContent =
+          `A verification email has been sent to ${email}. Click the link in your inbox before signing in.`;
+        document.getElementById('resendVerifyBtn').classList.remove('hidden');
+      } catch (fbErr) {
+        document.getElementById('emailVerifyNote').textContent =
+          fbErr.code === 'auth/email-already-in-use'
+            ? 'This email already exists in Firebase Authentication. Verify it from your inbox if needed, then await Super Admin approval.'
+            : `Your server registration is saved as Pending Approval. Firebase note: ${fbErr.message}`;
+      }
+    }
+
+    document.getElementById('successEmailText').textContent = `Account request submitted for ${email}.`;
+    document.getElementById('registerFormView').classList.add('hidden');
+    document.getElementById('registerSuccessView').classList.remove('hidden');
+  } catch (err) {
+    showAlert(alertBox, err.message || 'Registration failed. Please verify your invitation code.', 'error');
+  } finally {
+    setLoading(false);
+  }
+});
+
+document.getElementById('resendVerifyBtn').addEventListener('click', async () => {
+  const ra = document.getElementById('resendAlert');
+  const email = document.getElementById('regEmail').value.trim().toLowerCase();
+  const password = document.getElementById('regPassword').value;
+  try {
+    const cred = await firebase.auth().signInWithEmailAndPassword(email, password);
+    await cred.user.sendEmailVerification();
+    await firebase.auth().signOut();
+    showAlert(ra, `Verification email resent to ${email}.`, 'success');
+  } catch (err) {
+    showAlert(ra, `Could not resend verification email: ${err.message}`, 'error');
+  }
+});
+</script>
+</body>
+</html>

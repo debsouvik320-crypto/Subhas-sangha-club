@@ -1,0 +1,66 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function userRole() {
+      return request.auth != null && ('role' in request.auth.token) ? request.auth.token.role : '';
+    }
+
+    function isSuperAdmin() {
+      return request.auth != null && (
+        request.auth.token.email.lower() == 'admin@subhassangha.org' ||
+        request.auth.token.email.lower() == 'contact@subhassangha.org' ||
+        request.auth.token.email.lower() == 'subhassanghaadmin@gmail.com' ||
+        request.auth.token.email.lower() == 'contactsubhassanghaadmin@gmail.com' ||
+        request.auth.token.email.lower() == 'debsouvik320@gmail.com' ||
+        userRole() == 'Super Admin' ||
+        (request.auth.token.keys().hasAll(['admin']) && request.auth.token.admin == true)
+      );
+    }
+
+    function canManageMedia() {
+      return request.auth != null && (isSuperAdmin() || ['Admin', 'Content Manager', 'Editor'].hasAny([userRole()]));
+    }
+
+    // Public Assets (Gallery, Branding, Notices)
+    match /gallery/{allPaths=**} {
+      allow read: if true;
+      allow write: if canManageMedia() &&
+                      request.resource.size < 15 * 1024 * 1024 &&
+                      request.resource.contentType.matches('image/.*|video/.*');
+    }
+
+    match /branding/{allPaths=**} {
+      allow read: if true;
+      allow write: if isSuperAdmin() &&
+                      request.resource.size < 5 * 1024 * 1024 &&
+                      request.resource.contentType.matches('image/.*');
+    }
+
+    match /notices/{allPaths=**} {
+      allow read: if true;
+      allow write: if canManageMedia() &&
+                      request.resource.size < 10 * 1024 * 1024 &&
+                      request.resource.contentType.matches('image/.*|application/pdf');
+    }
+
+    // Public submissions (create-only, strict size & MIME limits; admin-only read/delete)
+    match /admissions/{allPaths=**} {
+      allow create: if request.resource.size < 10 * 1024 * 1024 &&
+                       request.resource.contentType.matches('image/.*|application/pdf');
+      allow read, delete: if isSuperAdmin() || userRole() == 'Admin';
+    }
+
+    match /donations/{allPaths=**} {
+      allow create: if request.resource.size < 10 * 1024 * 1024 &&
+                       request.resource.contentType.matches('image/.*');
+      allow read: if isSuperAdmin() || ['Finance Admin', 'Auditor'].hasAny([userRole()]);
+      allow delete: if isSuperAdmin() || userRole() == 'Finance Admin';
+    }
+
+    // Deny everything else by default unless Super Admin
+    match /{allPaths=**} {
+      allow read, write: if isSuperAdmin();
+    }
+  }
+}

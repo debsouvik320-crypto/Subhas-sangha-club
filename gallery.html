@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#07182b">
+<title>Official Photo Gallery | Subhas Sangha Kumarghat</title>
+<meta name="description" content="Photographs and memories of Durga Puja, Mega Blood Donation Camps, Tree Plantation drives, and sports tournaments at Subhas Sangha Club.">
+<link rel="canonical" href="gallery.html">
+<link rel="icon" type="image/png" href="club-logo.png">
+
+<!-- Social Sharing Metadata -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Photo Gallery · Subhas Sangha Club Kumarghat">
+<meta property="og:description" content="Photographs of Durga Puja, voluntary blood donation camps, cultural events, and community activities at Subhas Sangha.">
+<meta property="og:image" content="assets/gallery/durga_puja.jpg">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --navy: #061426;
+  --navy2: #0a2036;
+  --panel: #102943;
+  --gold: #e9c982;
+  --teal: #79e0dc;
+  --ivory: #fff6e4;
+  --muted: #b0bdcd;
+  --border: rgba(233,201,130,.22);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: radial-gradient(ellipse at top right,#153653,transparent 45%), var(--navy);
+  color: var(--ivory);
+  line-height: 1.7;
+}
+a { color: inherit; text-decoration: none; }
+button { font: inherit; cursor: pointer; }
+.container { width: min(1140px, 92%); margin: auto; }
+
+header {
+  position: sticky; top: 0; z-index: 100;
+  background: rgba(6,20,38,.96);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(15px);
+}
+.nav {
+  min-height: 78px; display: flex; align-items: center;
+  justify-content: space-between; gap: 20px;
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-logo { width: 52px; height: 52px; display: grid; place-items: center; }
+.brand-logo.fallback { border-radius: 12px; background: linear-gradient(135deg,var(--gold),#a87831); color: var(--navy); font-weight: 700; }
+.brand-logo img { width: 100%; height: 100%; object-fit: contain; }
+.brand h1 { font: 700 17px 'Cinzel',serif; color: var(--gold); }
+.brand small { display: block; color: var(--muted); font-size: 10px; letter-spacing: 2px; }
+.nav-links { display: flex; align-items: center; gap: 18px; }
+.nav-links a { font-size: 12.5px; color: #e5eaf0; }
+.nav-links a:hover, .nav-links a.active { color: var(--gold); }
+.menu-btn { display: none; background: transparent; border: 1px solid var(--border); color: var(--gold); padding: 8px 12px; border-radius: 8px; }
+
+.hero {
+  padding: 60px 18px 30px; text-align: center;
+  background: linear-gradient(180deg, rgba(16,41,67,.6) 0%, transparent 100%);
+  border-bottom: 1px solid var(--border);
+}
+.eyebrow { color: var(--teal); letter-spacing: 3px; font-size: 11px; text-transform: uppercase; font-weight: 700; }
+.hero h1 { font: 700 clamp(28px, 5vw, 44px) 'Cinzel', serif; color: var(--gold); margin: 12px 0; }
+.hero p { max-width: 680px; margin: auto; color: var(--muted); font-size: 14.5px; }
+
+/* Filter Tabs */
+.filter-tabs {
+  display: flex; gap: 8px; flex-wrap: wrap; margin: 34px 0 28px;
+  justify-content: center;
+}
+.filter-tab {
+  padding: 10px 18px; border-radius: 30px; border: 1px solid var(--border);
+  background: #07192c; color: var(--muted); font-size: 13px; font-weight: 600;
+  transition: all .2s ease;
+}
+.filter-tab:hover, .filter-tab.active {
+  background: var(--gold); color: #061426; border-color: var(--gold);
+}
+
+.gallery-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 22px; margin-bottom: 70px;
+}
+.photo-card {
+  background: linear-gradient(145deg, #102943, #0a1d32);
+  border: 1px solid var(--border); border-radius: 16px; overflow: hidden;
+  cursor: pointer; transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease;
+}
+.photo-card:hover {
+  transform: translateY(-5px); border-color: var(--gold);
+  box-shadow: 0 14px 35px rgba(0,0,0,.45);
+}
+.photo-thumb-wrap {
+  width: 100%; height: 210px; overflow: hidden; background: #07182b;
+}
+.photo-thumb {
+  width: 100%; height: 100%; object-fit: cover; transition: transform .3s ease;
+}
+.photo-card:hover .photo-thumb { transform: scale(1.05); }
+.photo-info { padding: 16px 18px; }
+.photo-category {
+  display: inline-block; font-size: 11px; font-weight: 700; color: var(--teal);
+  letter-spacing: .5px; margin-bottom: 4px;
+}
+.photo-title { font: 700 15px 'Cinzel', serif; color: var(--gold); margin-bottom: 4px; }
+.photo-caption { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.photo-date { font-size: 11px; color: #7f92a7; margin-top: 8px; font-family: monospace; }
+
+/* Lightbox Modal */
+.lightbox {
+  display: none; position: fixed; inset: 0; background: rgba(3,10,20,.92);
+  z-index: 999; place-items: center; padding: 20px; backdrop-filter: blur(8px);
+}
+.lightbox.open { display: grid; }
+.lightbox-card {
+  max-width: 800px; width: 100%; background: #0a1d32; border: 1px solid var(--border);
+  border-radius: 18px; overflow: hidden; box-shadow: 0 25px 80px rgba(0,0,0,.8);
+}
+.lightbox-img { width: 100%; max-height: 520px; object-fit: contain; background: #04101f; }
+.lightbox-body { padding: 20px 24px; }
+.lightbox-head { display: flex; justify-content: space-between; align-items: flex-start; }
+.lightbox-close { background: transparent; border: 0; color: var(--muted); font-size: 24px; cursor: pointer; }
+.lightbox-close:hover { color: white; }
+
+footer { border-top: 1px solid var(--border); padding: 35px 0; background: #04101f; text-align: center; color: var(--muted); font-size: 12px; }
+
+@media(max-width:900px) {
+  .nav-links { display: none; position: absolute; top: 78px; left: 0; right: 0; padding: 20px; background: #07182b; border-bottom: 1px solid var(--border); flex-direction: column; }
+  .nav-links.open { display: flex; }
+  .menu-btn { display: block; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="container nav">
+    <a href="index.html" class="brand">
+      <div class="brand-logo">
+        <img src="club-logo.png" alt="Subhas Sangha logo"
+          onerror="this.style.display='none';this.parentElement.classList.add('fallback');this.parentElement.textContent='SS';">
+      </div>
+      <div>
+        <h1>SUBHAS SANGHA</h1>
+        <small>KUMARGHAT · TRIPURA · ESTD. 1979</small>
+      </div>
+    </a>
+
+    <button class="menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+
+    <nav class="nav-links" id="navLinks">
+      <a href="index.html">Home</a>
+      <a href="index.html#about">About</a>
+      <a href="durga-puja.html">Durga Puja</a>
+      <a href="events.html">Events</a>
+      <a href="blood-donation.html">Blood Donation</a>
+      <a href="notices.html">Notice Board</a>
+      <a href="gallery.html" class="active" style="color:var(--gold);font-weight:700">Gallery</a>
+      <a href="existing-registration.html">Existing Members ↗</a>
+      <a href="admission.html">Admission ↗</a>
+      <a href="donate.html">Donate ↗</a>
+      <a href="admin.html">Admin ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+  <div class="hero">
+    <div class="eyebrow">Visual Archives &amp; Moments</div>
+    <h1>Subhas Sangha Photo Gallery</h1>
+    <p>
+      Explore memorable photographs from our annual Durga Puja celebrations, Mega Blood Donation Camps, environmental drives, and social welfare activities.
+    </p>
+  </div>
+
+  <div class="filter-tabs" style="margin-bottom:14px">
+    <button type="button" class="filter-tab active" id="modePhotosBtn">📷 Photo Gallery</button>
+    <button type="button" class="filter-tab" id="modeVideosBtn">🎬 Video Gallery</button>
+  </div>
+
+  <div class="filter-tabs" id="photoCategoryTabs" style="margin-top:0">
+    <button type="button" class="filter-tab active" data-cat="all">All Photos</button>
+    <button type="button" class="filter-tab" data-cat="Durga Puja">Durga Puja</button>
+    <button type="button" class="filter-tab" data-cat="Mega Blood Donation Camp">Mega Blood Donation Camp</button>
+    <button type="button" class="filter-tab" data-cat="Tree Plantation">Tree Plantation</button>
+    <button type="button" class="filter-tab" data-cat="Cricket Tournament">Cricket Tournament</button>
+    <button type="button" class="filter-tab" data-cat="Volunteering & Social Work">Volunteering &amp; Social Work</button>
+    <button type="button" class="filter-tab" data-cat="Awareness Programs">Awareness Programs</button>
+    <button type="button" class="filter-tab" data-cat="Other Club Events">Other Events</button>
+    <select id="yearFilterSelect" aria-label="Filter by year" style="padding:9px 14px;border-radius:30px;border:1px solid var(--border);background:#07192c;color:var(--ivory);font-size:13px">
+      <option value="all">All Years</option>
+    </select>
+  </div>
+
+  <div class="gallery-grid" id="galleryContainer">
+    <!-- Rendered dynamically -->
+  </div>
+  <div class="gallery-grid" id="videosContainer" style="display:none">
+    <!-- Rendered dynamically -->
+  </div>
+</main>
+
+<!-- Lightbox Modal -->
+<div id="lightboxModal" class="lightbox">
+  <div class="lightbox-card">
+    <img src="" id="lightboxImg" class="lightbox-img" alt="Gallery Photo">
+    <div class="lightbox-body">
+      <div class="lightbox-head">
+        <div>
+          <span id="lightboxCategory" style="font-size:12px;color:var(--teal);font-weight:700"></span>
+          <h2 id="lightboxTitle" style="font:700 18px 'Cinzel',serif;color:var(--gold);margin-top:4px"></h2>
+        </div>
+        <button type="button" class="lightbox-close" id="lightboxCloseBtn">&times;</button>
+      </div>
+      <p id="lightboxCaption" style="font-size:13.5px;color:var(--muted);margin-top:10px;line-height:1.7"></p>
+      <div id="lightboxDate" style="font-size:11px;color:#7f92a7;margin-top:12px;font-family:monospace"></div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="container">
+    <p>SUBHAS SANGHA CLUB · KUMARGHAT, UNAKOTI DISTRICT, TRIPURA · ESTD. 1979 · REGISTRATION NO.: 9807</p>
+    <p style="margin-top:6px;color:#7f92a7">Official Photo Gallery &amp; Event Media Archives</p>
+    <div class="owner-credit" style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(233,201,130,0.18);display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;letter-spacing:0.5px;color:#8fa5bc">
+      <span>Website Designed &amp; Developed by <strong style="color:var(--gold,#e9c982);font-weight:600;letter-spacing:0.8px">Souvik Deb</strong></span>
+    </div>
+  </div>
+</footer>
+
+<script src="api.js"></script>
+<script>
+const menuBtn = document.getElementById("menuBtn");
+const navLinks = document.getElementById("navLinks");
+menuBtn.addEventListener("click", () => navLinks.classList.toggle("open"));
+
+let allPhotos = [];
+let allVideos = [];
+let currentCategory = "all";
+let currentYear = "all";
+let currentLightboxIdx = -1;
+let lastFilteredPhotos = [];
+
+function getVideoEmbedUrl(url) {
+  if (!url) return null;
+  const yt = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{6,})/);
+  if (yt) return `https://www.youtube.com/embed/${yt[1]}`;
+  const vm = url.match(/vimeo\.com\/(\d+)/);
+  if (vm) return `https://player.vimeo.com/video/${vm[1]}`;
+  return null;
+}
+
+async function loadGallery() {
+  const container = document.getElementById("galleryContainer");
+  try {
+    allPhotos = await ClubAPI.getGalleryPhotos();
+    const yearSet = new Set();
+    (allPhotos || []).forEach(p => {
+      const y = p.event_year || (p.event_date ? String(p.event_date).slice(0, 4) : null);
+      if (y && /^\d{4}$/.test(String(y))) yearSet.add(String(y));
+    });
+    const yearSelect = document.getElementById("yearFilterSelect");
+    yearSelect.innerHTML = `<option value="all">All Years</option>`;
+    [...yearSet].sort((a, b) => b - a).forEach(y => {
+      const opt = document.createElement("option");
+      opt.value = y;
+      opt.textContent = y;
+      yearSelect.appendChild(opt);
+    });
+    renderGallery();
+  } catch (err) {
+    container.innerHTML = `<p style="color:var(--muted);text-align:center">Error loading gallery: ${err.message}</p>`;
+  }
+
+  try {
+    allVideos = await ClubAPI.getVideos();
+    renderVideos();
+  } catch (e) {}
+}
+
+function renderGallery() {
+  const container = document.getElementById("galleryContainer");
+  const filtered = (allPhotos || []).filter(p => {
+    const matchesCat = currentCategory === "all" || (p.category && p.category.toLowerCase().includes(currentCategory.toLowerCase()));
+    const py = String(p.event_year || (p.event_date ? String(p.event_date).slice(0, 4) : ''));
+    const matchesYear = currentYear === "all" || py === currentYear;
+    return matchesCat && matchesYear;
+  });
+  lastFilteredPhotos = filtered;
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<p style="color:var(--muted);text-align:center;grid-column:1/-1;padding:40px">No photographs found for the selected filter.</p>`;
+    return;
+  }
+
+  container.innerHTML = "";
+  filtered.forEach((p, idx) => {
+    const card = document.createElement("article");
+    card.className = "photo-card";
+    card.tabIndex = 0;
+    card.innerHTML = `
+      <div class="photo-thumb-wrap">
+        <img src="${p.photo_url || 'assets/gallery/durga_puja.jpg'}" class="photo-thumb" alt="${p.title || 'Club Photo'}" loading="lazy" onerror="this.src='assets/gallery/durga_puja.jpg'">
+      </div>
+      <div class="photo-info">
+        <span class="photo-category">${p.category}</span>
+        <h3 class="photo-title">${p.title || 'Subhas Sangha Archive'}</h3>
+        <p class="photo-caption">${p.caption || ''}</p>
+        ${p.event_date ? `<div class="photo-date">Event Date: ${p.event_date}</div>` : ''}
+      </div>
+    `;
+
+    card.addEventListener("click", () => openLightbox(idx));
+    card.addEventListener("keydown", (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLightbox(idx); } });
+    container.appendChild(card);
+  });
+}
+
+function renderVideos() {
+  const container = document.getElementById("videosContainer");
+  if (!container) return;
+  if (!allVideos || allVideos.length === 0) {
+    container.innerHTML = `<p style="color:var(--muted);text-align:center;grid-column:1/-1;padding:40px">No videos have been published yet. Administrators can add verified YouTube, Vimeo, or MP4 videos from the Admin Panel.</p>`;
+    return;
+  }
+  container.innerHTML = "";
+  allVideos.forEach(v => {
+    const card = document.createElement("article");
+    card.className = "photo-card";
+    card.style.cursor = "default";
+    const embedUrl = getVideoEmbedUrl(v.video_url);
+    const mediaHtml = embedUrl
+      ? `<iframe src="${embedUrl}" title="${(v.title || 'Club Video').replace(/"/g, '&quot;')}" style="width:100%;height:210px;border:0;background:#04101f" allowfullscreen loading="lazy"></iframe>`
+      : `<video src="${v.video_url}" poster="${v.thumbnail_url || ''}" controls preload="metadata" style="width:100%;height:210px;background:#04101f;object-fit:cover"></video>`;
+    card.innerHTML = `
+      <div class="photo-thumb-wrap">${mediaHtml}</div>
+      <div class="photo-info">
+        <span class="photo-category">${v.category || 'Club Event'}${v.event_year ? ' · ' + v.event_year : ''}</span>
+        <h3 class="photo-title">${v.title || 'Subhas Sangha Video'}</h3>
+        <p class="photo-caption">${v.description || ''}</p>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+// Mode toggle (Photos / Videos)
+const modePhotosBtn = document.getElementById("modePhotosBtn");
+const modeVideosBtn = document.getElementById("modeVideosBtn");
+const photoCategoryTabs = document.getElementById("photoCategoryTabs");
+const galleryContainer = document.getElementById("galleryContainer");
+const videosContainer = document.getElementById("videosContainer");
+
+modePhotosBtn.addEventListener("click", () => {
+  modePhotosBtn.classList.add("active");
+  modeVideosBtn.classList.remove("active");
+  photoCategoryTabs.style.display = "flex";
+  galleryContainer.style.display = "grid";
+  videosContainer.style.display = "none";
+});
+modeVideosBtn.addEventListener("click", () => {
+  modeVideosBtn.classList.add("active");
+  modePhotosBtn.classList.remove("active");
+  photoCategoryTabs.style.display = "none";
+  galleryContainer.style.display = "none";
+  videosContainer.style.display = "grid";
+});
+
+// Category filter tabs
+document.querySelectorAll("#photoCategoryTabs .filter-tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll("#photoCategoryTabs .filter-tab").forEach(t => t.classList.remove("active"));
+    tab.classList.add("active");
+    currentCategory = tab.dataset.cat;
+    renderGallery();
+  });
+});
+
+document.getElementById("yearFilterSelect").addEventListener("change", (e) => {
+  currentYear = e.target.value;
+  renderGallery();
+});
+
+// Lightbox with keyboard navigation
+const lightbox = document.getElementById("lightboxModal");
+const lightboxImg = document.getElementById("lightboxImg");
+const lightboxCategory = document.getElementById("lightboxCategory");
+const lightboxTitle = document.getElementById("lightboxTitle");
+const lightboxCaption = document.getElementById("lightboxCaption");
+const lightboxDate = document.getElementById("lightboxDate");
+const lightboxClose = document.getElementById("lightboxCloseBtn");
+
+function openLightbox(idx) {
+  const photo = lastFilteredPhotos[idx];
+  if (!photo) return;
+  currentLightboxIdx = idx;
+  lightboxImg.src = photo.photo_url || 'assets/gallery/durga_puja.jpg';
+  lightboxImg.alt = photo.title || 'Subhas Sangha Photograph';
+  lightboxCategory.textContent = photo.category;
+  lightboxTitle.textContent = photo.title || 'Subhas Sangha Photograph';
+  lightboxCaption.textContent = photo.caption || '';
+  lightboxDate.textContent = photo.event_date ? `Event Date: ${photo.event_date}` : '';
+  lightbox.classList.add("open");
+}
+
+document.addEventListener("keydown", (e) => {
+  if (!lightbox.classList.contains("open")) return;
+  if (e.key === "Escape") lightbox.classList.remove("open");
+  if (e.key === "ArrowRight" && lastFilteredPhotos.length > 0) openLightbox((currentLightboxIdx + 1) % lastFilteredPhotos.length);
+  if (e.key === "ArrowLeft" && lastFilteredPhotos.length > 0) openLightbox((currentLightboxIdx - 1 + lastFilteredPhotos.length) % lastFilteredPhotos.length);
+});
+
+lightboxClose.addEventListener("click", () => lightbox.classList.remove("open"));
+lightbox.addEventListener("click", (e) => {
+  if (e.target === lightbox) lightbox.classList.remove("open");
+});
+
+loadGallery();
+</script>
+
+</body>
+</html>

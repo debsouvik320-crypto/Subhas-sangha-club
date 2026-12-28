@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+Disallow: /admin.html
+Disallow: /admin
+Disallow: /admin-register.html
+Disallow: /admin-register
+Disallow: /admin-forgot-password.html
+Disallow: /admin-forgot-password
+Disallow: /admin-setup.html
+Disallow: /admin-setup
+Disallow: /admin/
+Disallow: /api/
+
+Sitemap: https://subhassangha.org/sitemap.xml

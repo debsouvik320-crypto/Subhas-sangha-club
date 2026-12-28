@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#07182b">
+<title>Official Notice Board | Subhas Sangha Kumarghat</title>
+<meta name="description" content="Official announcements, circulars, meeting notices, and event schedules for Subhas Sangha Club Kumarghat, Tripura.">
+<link rel="canonical" href="notices.html">
+<link rel="icon" type="image/png" href="club-logo.png">
+
+<!-- Social Sharing Metadata -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Official Notice Board · Subhas Sangha Club Kumarghat">
+<meta property="og:description" content="Verified circulars, announcements, and meeting notices from the Managing Committee of Subhas Sangha Club, Kumarghat.">
+<meta property="og:image" content="club photo.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --navy: #061426;
+  --navy2: #0a2036;
+  --panel: #102943;
+  --gold: #e9c982;
+  --teal: #79e0dc;
+  --ivory: #fff6e4;
+  --muted: #b0bdcd;
+  --border: rgba(233,201,130,.22);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: radial-gradient(ellipse at top right,#153653,transparent 45%), var(--navy);
+  color: var(--ivory);
+  line-height: 1.7;
+}
+a { color: inherit; text-decoration: none; }
+button, input, select { font: inherit; }
+button, .btn { cursor: pointer; }
+.container { width: min(1140px, 92%); margin: auto; }
+
+header {
+  position: sticky; top: 0; z-index: 100;
+  background: rgba(6,20,38,.96);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(15px);
+}
+.nav {
+  min-height: 78px; display: flex; align-items: center;
+  justify-content: space-between; gap: 20px;
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-logo { width: 52px; height: 52px; display: grid; place-items: center; }
+.brand-logo.fallback { border-radius: 12px; background: linear-gradient(135deg,var(--gold),#a87831); color: var(--navy); font-weight: 700; }
+.brand-logo img { width: 100%; height: 100%; object-fit: contain; }
+.brand h1 { font: 700 17px 'Cinzel',serif; color: var(--gold); }
+.brand small { display: block; color: var(--muted); font-size: 10px; letter-spacing: 2px; }
+.nav-links { display: flex; align-items: center; gap: 18px; }
+.nav-links a { font-size: 12.5px; color: #e5eaf0; }
+.nav-links a:hover, .nav-links a.active { color: var(--gold); }
+.menu-btn { display: none; background: transparent; border: 1px solid var(--border); color: var(--gold); padding: 8px 12px; border-radius: 8px; }
+
+.hero {
+  padding: 60px 18px 30px; text-align: center;
+  background: linear-gradient(180deg, rgba(16,41,67,.6) 0%, transparent 100%);
+  border-bottom: 1px solid var(--border);
+}
+.eyebrow { color: var(--teal); letter-spacing: 3px; font-size: 11px; text-transform: uppercase; font-weight: 700; }
+.hero h1 { font: 700 clamp(28px, 5vw, 44px) 'Cinzel', serif; color: var(--gold); margin: 12px 0; }
+.hero p { max-width: 680px; margin: auto; color: var(--muted); font-size: 14.5px; }
+
+.toolbar {
+  display: flex; gap: 12px; flex-wrap: wrap; margin: 34px 0 24px; align-items: center;
+}
+.search-box {
+  flex: 1; min-width: 260px; padding: 12px 16px; border-radius: 10px;
+  background: #07192c; border: 1px solid #304861; color: white; outline: none;
+}
+.search-box:focus { border-color: var(--gold); }
+.filter-btn {
+  padding: 10px 16px; border-radius: 10px; border: 1px solid var(--border);
+  background: #081d33; color: var(--muted); font-size: 13px; font-weight: 600;
+}
+.filter-btn:hover, .filter-btn.active {
+  background: var(--gold); color: #061426; border-color: var(--gold);
+}
+
+.notices-list { display: flex; flex-direction: column; gap: 20px; margin-bottom: 70px; }
+.notice-card {
+  background: linear-gradient(145deg, #102943, #0a1d32);
+  border: 1px solid var(--border); border-radius: 16px; padding: 26px;
+  transition: transform .2s ease, border-color .2s ease;
+}
+.notice-card.pinned {
+  border-color: var(--gold); background: linear-gradient(145deg, #133252, #0d233a);
+  box-shadow: 0 10px 30px rgba(233,201,130,.08);
+}
+.notice-head {
+  display: flex; justify-content: space-between; align-items: center;
+  flex-wrap: wrap; gap: 10px; margin-bottom: 12px;
+}
+.notice-badges { display: flex; gap: 8px; align-items: center; }
+.badge-pin {
+  background: rgba(233,201,130,.2); color: var(--gold); border: 1px solid var(--gold);
+  padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: 700;
+}
+.badge-cat {
+  background: rgba(121,224,220,.12); color: var(--teal); border: 1px solid rgba(121,224,220,.3);
+  padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: 700;
+}
+.notice-date { font-size: 12px; color: var(--muted); font-family: monospace; }
+.notice-card h2 { font: 700 20px 'Cinzel', serif; color: var(--ivory); margin-bottom: 12px; }
+.notice-desc { color: #d0dbe6; font-size: 14px; line-height: 1.8; white-space: pre-line; }
+.notice-foot {
+  display: flex; justify-content: space-between; align-items: center;
+  flex-wrap: wrap; gap: 12px; margin-top: 18px; padding-top: 14px;
+  border-top: 1px dashed rgba(233,201,130,.15); font-size: 12px; color: var(--muted);
+}
+.share-wa-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: #25d366; color: #042010; font-weight: 700; font-size: 12px;
+  padding: 6px 14px; border-radius: 8px; text-decoration: none;
+}
+
+footer { border-top: 1px solid var(--border); padding: 35px 0; background: #04101f; text-align: center; color: var(--muted); font-size: 12px; }
+
+@media(max-width:900px) {
+  .nav-links { display: none; position: absolute; top: 78px; left: 0; right: 0; padding: 20px; background: #07182b; border-bottom: 1px solid var(--border); flex-direction: column; }
+  .nav-links.open { display: flex; }
+  .menu-btn { display: block; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="container nav">
+    <a href="index.html" class="brand">
+      <div class="brand-logo">
+        <img src="club-logo.png" alt="Subhas Sangha logo"
+          onerror="this.style.display='none';this.parentElement.classList.add('fallback');this.parentElement.textContent='SS';">
+      </div>
+      <div>
+        <h1>SUBHAS SANGHA</h1>
+        <small>KUMARGHAT · TRIPURA · ESTD. 1979</small>
+      </div>
+    </a>
+
+    <button class="menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+
+    <nav class="nav-links" id="navLinks">
+      <a href="index.html">Home</a>
+      <a href="index.html#about">About</a>
+      <a href="index.html#activities">Activities</a>
+      <a href="blood-donation.html">Mega Blood Donation Camp</a>
+      <a href="notices.html" class="active" style="color:var(--gold);font-weight:700">Notice Board</a>
+      <a href="gallery.html">Photo Gallery</a>
+      <a href="existing-registration.html">Existing Members ↗</a>
+      <a href="admission.html">Admission ↗</a>
+      <a href="donate.html">Donate ↗</a>
+      <a href="admin.html">Admin ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+  <div class="hero">
+    <div class="eyebrow">Official Communications &amp; Circulars</div>
+    <h1>Subhas Sangha Notice Board</h1>
+    <p>
+      Verified resolutions, general body meeting notices, Mega Blood Donation Camp announcements, and Durga Puja updates issued by the Managing Committee.
+    </p>
+  </div>
+
+  <div class="toolbar">
+    <input type="text" id="searchInput" class="search-box" placeholder="Search notices by title, keyword, or reference number...">
+    <button type="button" class="filter-btn active" data-cat="all">All Notices</button>
+    <button type="button" class="filter-btn" data-cat="Puja & Cultural">Puja &amp; Cultural</button>
+    <button type="button" class="filter-btn" data-cat="Mega Blood Donation Camp">Blood Donation Camp</button>
+    <button type="button" class="filter-btn" data-cat="Membership">Membership</button>
+    <button type="button" class="filter-btn" data-cat="General">General</button>
+  </div>
+
+  <div class="notices-list" id="noticesContainer">
+    <!-- Rendered dynamically -->
+  </div>
+</main>
+
+<footer>
+  <div class="container">
+    <p>SUBHAS SANGHA CLUB · KUMARGHAT, UNAKOTI DISTRICT, TRIPURA · ESTD. 1979 · REGISTRATION NO.: 9807</p>
+    <p style="margin-top:6px;color:#7f92a7">Notice Board &amp; Public Circulars · Managed by Committee Administration</p>
+    <div class="owner-credit" style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(233,201,130,0.18);display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;letter-spacing:0.5px;color:#8fa5bc">
+      <span>Website Designed &amp; Developed by <strong style="color:var(--gold,#e9c982);font-weight:600;letter-spacing:0.8px">Souvik Deb</strong></span>
+    </div>
+  </div>
+</footer>
+
+<script src="api.js"></script>
+<script>
+const menuBtn = document.getElementById("menuBtn");
+const navLinks = document.getElementById("navLinks");
+menuBtn.addEventListener("click", () => navLinks.classList.toggle("open"));
+
+let allNotices = [];
+let currentCategory = "all";
+
+async function fetchNotices() {
+  const container = document.getElementById("noticesContainer");
+  try {
+    allNotices = await ClubAPI.getNotices();
+    renderNotices();
+  } catch (err) {
+    container.innerHTML = `<p style="color:var(--muted);text-align:center">Error loading notices: ${err.message}</p>`;
+  }
+}
+
+function renderNotices() {
+  const container = document.getElementById("noticesContainer");
+  const query = document.getElementById("searchInput").value.trim().toLowerCase();
+
+  const filtered = allNotices.filter(n => {
+    const matchesCat = currentCategory === "all" || (n.category && n.category.toLowerCase().includes(currentCategory.toLowerCase()));
+    const matchesSearch = !query ||
+      (n.title && n.title.toLowerCase().includes(query)) ||
+      (n.description && n.description.toLowerCase().includes(query)) ||
+      (n.notice_no && n.notice_no.toLowerCase().includes(query));
+    return matchesCat && matchesSearch;
+  });
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<p style="color:var(--muted);text-align:center;padding:40px">No notices found matching your criteria.</p>`;
+    return;
+  }
+
+  container.innerHTML = "";
+  filtered.forEach(n => {
+    const card = document.createElement("article");
+    card.className = `notice-card ${n.is_pinned ? 'pinned' : ''}`;
+
+    const shareText = encodeURIComponent(
+      `📢 *SUBHAS SANGHA CLUB KUMARGHAT* · NOTICE\n*${n.title}*\n\n${n.description}\n\n📅 Date: ${n.publication_date}\n🏛️ ESTD. 1979 · Reg No: 9807`
+    );
+
+    card.innerHTML = `
+      <div class="notice-head">
+        <div class="notice-badges">
+          ${n.is_pinned ? `<span class="badge-pin">📌 Pinned Announcement</span>` : ''}
+          <span class="badge-cat">${n.category || 'General'}</span>
+          <span style="font-size:11px;color:var(--muted)">Ref: ${n.notice_no}</span>
+        </div>
+        <div class="notice-date">Published: ${n.publication_date}${n.event_date ? ` · Event Date: ${n.event_date}` : ''}</div>
+      </div>
+      <h2>${n.title}</h2>
+      <div class="notice-desc">${n.description}</div>
+      <div class="notice-foot">
+        <div>Subhas Sangha Club · Official Managing Committee</div>
+        <a href="https://wa.me/?text=${shareText}" target="_blank" rel="noopener noreferrer" class="share-wa-btn">
+          Share on WhatsApp ↗
+        </a>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+// Category filter buttons
+document.querySelectorAll(".filter-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    currentCategory = btn.dataset.cat;
+    renderNotices();
+  });
+});
+
+// Search input
+document.getElementById("searchInput").addEventListener("input", renderNotices);
+
+fetchNotices();
+</script>
+
+</body>
+</html>

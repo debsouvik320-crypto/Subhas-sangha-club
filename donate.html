@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#07182b">
+<title>Donate to Our Club | Subhas Sangha Kumarghat</title>
+<meta name="description" content="Support Subhas Sangha Club Kumarghat's social welfare, Mega Blood Donation Camps, environmental projects, and cultural celebrations.">
+<link rel="icon" type="image/png" href="club-logo.png">
+
+<!-- Social Sharing Metadata -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Donate to Subhas Sangha Club Kumarghat">
+<meta property="og:description" content="Support Subhas Sangha Club's community welfare, Mega Blood Donation Camps, and cultural celebrations.">
+<link rel="canonical" href="donate.html">
+<meta property="og:image" content="club photo.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --navy: #061426;
+  --navy2: #0a2036;
+  --panel: #102943;
+  --gold: #e9c982;
+  --teal: #79e0dc;
+  --ivory: #fff6e4;
+  --muted: #b0bdcd;
+  --border: rgba(233,201,130,.22);
+  --success: #2ecc71;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: radial-gradient(ellipse at top right,#153653,transparent 45%), var(--navy);
+  color: var(--ivory);
+  line-height: 1.7;
+  min-height: 100vh;
+}
+a { color: inherit; text-decoration: none; }
+button, input, select, textarea { font: inherit; }
+button, .btn { cursor: pointer; }
+.container { width: min(1140px, 92%); margin: auto; }
+
+header {
+  position: sticky; top: 0; z-index: 100;
+  background: rgba(6,20,38,.96);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(15px);
+}
+.nav {
+  min-height: 78px; display: flex; align-items: center;
+  justify-content: space-between; gap: 20px;
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-logo {
+  width: 52px; height: 52px; display: grid; place-items: center;
+}
+.brand-logo.fallback {
+  border-radius: 12px; background: linear-gradient(135deg,var(--gold),#a87831);
+  color: var(--navy); font-weight: 700;
+}
+.brand-logo img { width: 100%; height: 100%; object-fit: contain; }
+.brand h1 { font: 700 17px 'Cinzel',serif; color: var(--gold); }
+.brand small { display: block; color: var(--muted); font-size: 10px; letter-spacing: 2px; }
+.nav-links { display: flex; align-items: center; gap: 18px; }
+.nav-links a { font-size: 12.5px; color: #e5eaf0; }
+.nav-links a:hover, .nav-links a.active { color: var(--gold); }
+.menu-btn {
+  display: none; background: transparent; border: 1px solid var(--border);
+  color: var(--gold); padding: 8px 12px; border-radius: 8px;
+}
+
+.hero-banner {
+  text-align: center; padding: 60px 18px 36px;
+  background: linear-gradient(180deg, rgba(16,41,67,.6) 0%, transparent 100%);
+  border-bottom: 1px solid var(--border);
+}
+.eyebrow {
+  color: var(--teal); letter-spacing: 3px; font-size: 11px;
+  text-transform: uppercase; font-weight: 700;
+}
+.hero-banner h1 {
+  font: 700 clamp(28px, 5vw, 44px) 'Cinzel', serif;
+  color: var(--gold); margin: 12px 0;
+}
+.hero-banner p {
+  max-width: 720px; margin: auto; color: var(--muted); font-size: 14.5px;
+}
+
+.donation-grid {
+  display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 32px;
+  margin: 40px auto 70px;
+}
+
+.card {
+  background: linear-gradient(145deg, #102943, #0a1d32);
+  border: 1px solid var(--border); border-radius: 20px;
+  padding: 32px 28px; box-shadow: 0 20px 60px rgba(0,0,0,.3);
+}
+.card-head { margin-bottom: 22px; border-bottom: 1px solid rgba(233,201,130,.15); padding-bottom: 14px; }
+.card-head h2 { font: 700 20px 'Cinzel', serif; color: var(--gold); }
+.card-head p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+
+/* Preset Amount Chips */
+.amount-chips {
+  display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px;
+}
+.chip {
+  padding: 10px 18px; border-radius: 12px; border: 1px solid var(--border);
+  background: rgba(6,20,38,.8); color: var(--ivory); font-weight: 700; font-size: 14px;
+  cursor: pointer; transition: all .2s ease;
+}
+.chip:hover, .chip.active {
+  background: var(--gold); color: #061426; border-color: var(--gold);
+}
+
+.field { margin-bottom: 16px; }
+.field label { display: block; font-size: 12.5px; margin-bottom: 6px; color: #e1e8ef; }
+.field input, .field select, .field textarea {
+  width: 100%; padding: 12px 14px; border-radius: 10px;
+  border: 1px solid #304861; background: #07182b; color: white; outline: none;
+}
+.field input:focus, .field select:focus, .field textarea:focus { border-color: var(--gold); }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 8px; padding: 13px 22px; border-radius: 10px; border: 0;
+  background: linear-gradient(135deg,#f0d99e,#c99c4d);
+  color: #07182b; font-weight: 700; font-size: 14px; width: 100%;
+}
+.btn:hover { opacity: .95; }
+
+/* QR & Payment details side card */
+.qr-box {
+  background: #ffffff; border-radius: 16px; padding: 20px;
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  border: 2px solid var(--gold); max-width: 260px; margin: 0 auto 20px;
+}
+.qr-box img { width: 200px; height: 200px; object-fit: contain; }
+.qr-box p { color: #07182b; font-weight: 700; font-size: 13px; margin-top: 10px; }
+.qr-box small { color: #555; font-size: 11px; }
+
+.upi-row {
+  display: flex; justify-content: space-between; align-items: center;
+  background: #081d33; border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px 16px; margin-bottom: 12px; font-size: 13px;
+}
+.upi-row strong { color: var(--teal); font-family: monospace; font-size: 14px; }
+.copy-btn {
+  background: transparent; border: 1px solid var(--border); color: var(--gold);
+  padding: 4px 10px; border-radius: 6px; font-size: 11.5px;
+}
+.copy-btn:hover { background: rgba(233,201,130,.15); }
+
+.steps-list { margin-top: 20px; font-size: 12.5px; color: var(--muted); }
+.steps-list li { margin-bottom: 10px; margin-left: 20px; }
+
+.result-box {
+  display: none; padding: 18px; border-radius: 12px; margin-top: 18px;
+  background: rgba(46,204,113,.12); border: 1px solid rgba(46,204,113,.4);
+  color: #d4f7e2; font-size: 13px;
+}
+
+footer { border-top: 1px solid var(--border); padding: 35px 0; background: #04101f; text-align: center; color: var(--muted); font-size: 12px; }
+
+@media(max-width:900px) {
+  .donation-grid { grid-template-columns: 1fr; }
+  .nav-links { display: none; position: absolute; top: 78px; left: 0; right: 0; padding: 20px; background: #07182b; border-bottom: 1px solid var(--border); flex-direction: column; }
+  .nav-links.open { display: flex; }
+  .menu-btn { display: block; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="container nav">
+    <a href="index.html" class="brand">
+      <div class="brand-logo">
+        <img src="club-logo.png" alt="Subhas Sangha logo"
+          onerror="this.style.display='none';this.parentElement.classList.add('fallback');this.parentElement.textContent='SS';">
+      </div>
+      <div>
+        <h1>SUBHAS SANGHA</h1>
+        <small>KUMARGHAT · TRIPURA · ESTD. 1979</small>
+      </div>
+    </a>
+
+    <button class="menu-btn" id="menuBtn" aria-label="Open navigation">☰</button>
+
+    <nav class="nav-links" id="navLinks">
+      <a href="index.html">Home</a>
+      <a href="index.html#about">About</a>
+      <a href="index.html#activities">Activities</a>
+      <a href="blood-donation.html">Mega Blood Donation Camp</a>
+      <a href="notices.html">Notice Board</a>
+      <a href="gallery.html">Photo Gallery</a>
+      <a href="existing-registration.html">Existing Members ↗</a>
+      <a href="admission.html">Admission ↗</a>
+      <a href="donate.html" class="active" style="color:var(--gold);font-weight:700">Donate ↗</a>
+      <a href="admin.html">Admin ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+  <div class="hero-banner">
+    <div class="eyebrow">Community &amp; Social Welfare Support</div>
+    <h1>Support Subhas Sangha Club – Online Donation</h1>
+    <p id="donationPageDesc">
+      Your generous contribution supports life-saving Mega Blood Donation Camps, environmental tree plantation drives, youth sports championships, education awareness programs, and our sacred 47-year tradition of Durga Puja.
+    </p>
+  </div>
+
+  <div id="donationDisabledNotice" style="display:none;margin:20px 0;padding:18px;border-radius:12px;background:rgba(243,156,18,.12);border:1px solid rgba(243,156,18,.4);color:#f39c12;text-align:center">
+    Online donations are currently disabled by the club administration. Please check back later or contact the club office.
+  </div>
+
+  <div class="donation-grid" id="donationMainGrid">
+    <!-- Donation Form -->
+    <div class="card">
+      <div class="card-head">
+        <h2>Submit Donation Details</h2>
+        <p>Choose an amount or enter a custom amount, then submit your transaction reference number.</p>
+      </div>
+
+      <form id="donationForm">
+        <div style="background:rgba(233,201,130,.08);border:1px solid rgba(233,201,130,.25);border-radius:12px;padding:12px 16px;margin-bottom:18px">
+          <strong style="color:var(--gold);font-size:12.5px">🕊️ Voluntary Contribution Notice:</strong>
+          <p style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.6">
+            All donations to Subhas Sangha Club Kumarghat are strictly voluntary. There is no mandatory contribution, minimum amount, or predefined package. Enter any amount you voluntarily wish to support with, or leave blank.
+          </p>
+        </div>
+
+        <div class="field">
+          <label for="customAmount">Voluntary Donation Amount (₹ INR)</label>
+          <div id="suggestedAmountChips" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"></div>
+          <input type="number" id="customAmount" min="0" step="any" placeholder="Enter voluntary amount (e.g. 500)">
+        </div>
+
+        <div class="field">
+          <label for="purpose">Donation Purpose</label>
+          <select id="purpose">
+            <option value="General Club Welfare & Puja">General Club Welfare &amp; Durga Puja Fund</option>
+            <option value="Mega Blood Donation Camp Welfare">Mega Blood Donation Camp &amp; Patient Support</option>
+            <option value="Tree Plantation & Green Ecology">Tree Plantation &amp; Environmental Protection</option>
+            <option value="Cricket Tournament & Youth Sports">Cricket Tournament &amp; Youth Sports Development</option>
+            <option value="Awareness & Health Campaigns">Youth Awareness &amp; Health Programs</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="donorName">Your Full Name *</label>
+          <input type="text" id="donorName" required placeholder="Enter your full name">
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+          <div class="field">
+            <label for="donorPhone">Mobile Number (Optional)</label>
+            <input type="tel" id="donorPhone" placeholder="10-digit mobile number">
+          </div>
+          <div class="field">
+            <label for="donorEmail">Email Address (Optional)</label>
+            <input type="email" id="donorEmail" placeholder="for digital receipt">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="transactionId">UPI Transaction ID / UTR / Reference No. *</label>
+          <input type="text" id="transactionId" required placeholder="12-digit UPI UTR (e.g. 402918274910)">
+          <small style="color:var(--muted);font-size:11px">Available in your GPay, PhonePe, Paytm, or BHIM payment receipt.</small>
+        </div>
+
+        <div class="field">
+          <label for="donorNotes">Message / Dedication (Optional)</label>
+          <textarea id="donorNotes" rows="2" placeholder="e.g. Dedicated in memory of... or best wishes to Subhas Sangha"></textarea>
+        </div>
+
+        <div class="field">
+          <label for="donationProofFile">Upload Payment Proof (Optional, JPG/PNG/WebP/PDF, max 10 MB)</label>
+          <input type="file" id="donationProofFile" accept="image/jpeg,image/png,image/webp,application/pdf">
+        </div>
+
+        <button type="submit" class="btn" id="donateSubmitBtn">Submit Donation for Verification →</button>
+      </form>
+
+      <div id="donationResult" class="result-box"></div>
+    </div>
+
+    <!-- Official QR & Payment Details -->
+    <div>
+      <div class="card" style="text-align:center">
+        <div class="card-head">
+          <h2>Official Club QR Code</h2>
+          <p>Scan using any UPI App (GPay, PhonePe, Paytm, BHIM)</p>
+        </div>
+
+        <div class="qr-box">
+          <img src="club-logo.png" id="displayQrCode" alt="Subhas Sangha Club Donation QR Code">
+          <p id="displayPayee">Subhas Sangha Club</p>
+          <small>Verified Official Account · Kumarghat</small>
+        </div>
+
+        <div class="upi-row">
+          <span>UPI ID: <strong id="displayUpiId">Configure in Admin Panel</strong></span>
+          <button type="button" class="copy-btn" id="copyUpiBtn">Copy</button>
+        </div>
+
+        <div class="upi-row">
+          <span>Payee Name: <strong id="displayPayee2">Subhas Sangha Club Kumarghat</strong></span>
+        </div>
+
+        <div id="displayPaymentInstructions" style="font-size:12px;color:var(--teal);margin:10px 0;text-align:left"></div>
+        <div id="displayPayPhone" style="font-size:11.5px;color:var(--muted);margin-bottom:8px;text-align:left"></div>
+
+        <ol class="steps-list" style="text-align:left">
+          <li><strong>Step 1:</strong> Scan the verified QR code or copy the club's official UPI ID.</li>
+          <li><strong>Step 2:</strong> Complete your payment in your preferred UPI or banking application.</li>
+          <li><strong>Step 3:</strong> Copy the 12-digit UTR/Transaction Reference number.</li>
+          <li><strong>Step 4:</strong> Fill the form and submit. Your record is saved as <strong>Pending Verification</strong>.</li>
+          <li><strong>Step 5:</strong> Club Cashier verifies with the bank ledger and approves your official digital receipt.</li>
+        </ol>
+      </div>
+
+      <div class="card" style="margin-top:20px;padding:22px;background:rgba(121,224,220,.06);border-color:rgba(121,224,220,.3)">
+        <h3 style="font:700 15px 'Cinzel',serif;color:var(--teal);margin-bottom:6px">🛡️ Transparency &amp; Security Note</h3>
+        <p style="font-size:12px;color:var(--muted);line-height:1.7">
+          Subhas Sangha Club Kumarghat (ESTD. 1979 · Reg. No.: 9807) maintains an audited, transparent financial accounting system. All verified donations receive an official electronic receipt signed by the club cashier. We never ask for UPI PINs or passwords.
+        </p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="container">
+    <p>SUBHAS SANGHA CLUB · KUMARGHAT, UNAKOTI DISTRICT, TRIPURA · ESTD. 1979 · REGISTRATION NO.: 9807</p>
+    <p style="margin-top:6px;color:#7f92a7">Official Donation &amp; Community Welfare Portal</p>
+    <div class="owner-credit" style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(233,201,130,0.18);display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;letter-spacing:0.5px;color:#8fa5bc">
+      <span>Website Designed &amp; Developed by <strong style="color:var(--gold,#e9c982);font-weight:600;letter-spacing:0.8px">Souvik Deb</strong></span>
+    </div>
+  </div>
+</footer>
+
+<script src="api.js"></script>
+<script>
+// Menu toggle
+const menuBtn = document.getElementById("menuBtn");
+const navLinks = document.getElementById("navLinks");
+menuBtn.addEventListener("click", () => navLinks.classList.toggle("open"));
+
+const customAmount = document.getElementById("customAmount");
+
+// Copy UPI ID
+document.getElementById("copyUpiBtn").addEventListener("click", () => {
+  const upiId = document.getElementById("displayUpiId").textContent.trim();
+  if (!upiId || upiId.toLowerCase().includes("configure")) {
+    alert("Official UPI ID has not been configured yet. Please check back later or contact the club office.");
+    return;
+  }
+  navigator.clipboard.writeText(upiId).then(() => {
+    alert("Copied UPI ID to clipboard: " + upiId);
+  }).catch(() => {});
+});
+
+// Load live centralized Club Payment & UPI Settings
+ClubAPI.getPaymentSettings().then(settings => {
+  if (settings.donation_enabled === false) {
+    document.getElementById("donationDisabledNotice").style.display = "block";
+    document.getElementById("donationMainGrid").style.display = "none";
+    return;
+  }
+  if (settings.upi_id) document.getElementById("displayUpiId").textContent = settings.upi_id;
+  if (settings.upi_payee_name) {
+    document.getElementById("displayPayee").textContent = settings.upi_payee_name;
+    document.getElementById("displayPayee2").textContent = settings.upi_payee_name;
+  }
+  if (settings.qr_code_image) {
+    document.getElementById("displayQrCode").src = settings.qr_code_image;
+  }
+  if (settings.donation_description) {
+    document.getElementById("donationPageDesc").textContent = settings.donation_description;
+  }
+  const instr = settings.donation_instructions || settings.payment_instructions || "";
+  if (instr) document.getElementById("displayPaymentInstructions").textContent = instr;
+  if (settings.club_phone) document.getElementById("displayPayPhone").textContent = "Payment support: " + settings.club_phone;
+  if (settings.suggested_donation_amounts) {
+    const chips = document.getElementById("suggestedAmountChips");
+    const vals = String(settings.suggested_donation_amounts).split(",").map(v => parseFloat(v.trim())).filter(n => Number.isFinite(n) && n > 0);
+    chips.innerHTML = "";
+    vals.forEach(amt => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "copy-btn";
+      b.textContent = "₹" + amt.toLocaleString("en-IN");
+      b.addEventListener("click", () => { customAmount.value = amt; });
+      chips.appendChild(b);
+    });
+  }
+}).catch(() => {});
+
+// Donation form submit
+const form = document.getElementById("donationForm");
+const resultBox = document.getElementById("donationResult");
+const submitBtn = document.getElementById("donateSubmitBtn");
+let isSubmitting = false;
+let lastSubmittedTx = null;
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (isSubmitting) return;
+
+  const txId = document.getElementById("transactionId").value.trim();
+  if (lastSubmittedTx && lastSubmittedTx === txId) {
+    alert("You have already submitted this transaction reference. Please do not submit duplicate requests.");
+    return;
+  }
+
+  resultBox.style.display = "none";
+  isSubmitting = true;
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Saving donation details securely...";
+
+  const rawAmount = customAmount.value.trim();
+  const parsedAmount = rawAmount !== "" ? parseFloat(rawAmount) : 0;
+
+  let proofUrl = "";
+  const proofInput = document.getElementById("donationProofFile");
+  if (proofInput && proofInput.files && proofInput.files[0]) {
+    try {
+      const apiBase = (window.ClubAPI && ClubAPI.API_BASE) ? ClubAPI.API_BASE : "";
+      const fd = new FormData();
+      fd.append("paymentProof", proofInput.files[0]);
+      const up = await fetch(`${apiBase}/api/donations/upload-proof`, { method: "POST", body: fd });
+      const upData = await up.json().catch(() => ({}));
+      if (up.ok && upData.url) proofUrl = upData.url;
+    } catch (_) {}
+  }
+
+  const payload = {
+    donor_name: document.getElementById("donorName").value.trim(),
+    donor_phone: document.getElementById("donorPhone").value.trim(),
+    donor_email: document.getElementById("donorEmail").value.trim(),
+    amount: parsedAmount,
+    purpose: document.getElementById("purpose").value,
+    transaction_id: txId,
+    payment_method: "UPI",
+    payment_proof_url: proofUrl,
+    notes: document.getElementById("donorNotes").value.trim()
+  };
+
+  try {
+    const res = await ClubAPI.submitDonation(payload);
+    lastSubmittedTx = txId;
+    resultBox.style.display = "block";
+    resultBox.style.background = "rgba(46,204,113,.12)";
+    resultBox.style.borderColor = "rgba(46,204,113,.4)";
+    resultBox.innerHTML = `
+      <h3 style="color:#2ecc71;font:700 16px 'Cinzel',serif;margin-bottom:6px">✓ Donation Details Submitted</h3>
+      <p style="font-size:12.5px;margin-bottom:8px">Donation Reference Number: <strong style="color:var(--gold);font-family:monospace;font-size:14px">${res.receipt_no}</strong></p>
+      <p style="font-size:12px;color:var(--muted);line-height:1.7">
+        ${payload.amount > 0 ? `Amount: <strong>₹${payload.amount}</strong> · ` : ''}Status: <span style="background:rgba(243,156,18,.2);color:#f39c12;padding:2px 8px;border-radius:4px;font-weight:700">Pending</span><br>
+        Thank you for supporting Subhas Sangha Club!<br>
+        <small style="color:var(--teal)">Your submission remains Pending until verified by an authorized club finance administrator. Uploading a screenshot does not automatically verify payment.</small>
+      </p>
+    `;
+    form.reset();
+  } catch (err) {
+    resultBox.style.display = "block";
+    resultBox.style.background = "rgba(231,76,60,.12)";
+    resultBox.style.borderColor = "rgba(231,76,60,.4)";
+    resultBox.innerHTML = `<strong style="color:#e74c3c">✕ Submission Error:</strong> ${err.message}`;
+  } finally {
+    isSubmitting = false;
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Submit Voluntary Donation for Verification →";
+  }
+});
+</script>
+
+</body>
+</html>

@@ -1,0 +1,200 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Role lookup using trusted Firebase Auth custom claims + verified owner Super Admin email registry.
+    // Deny by default for any missing, unknown, or pending role.
+    function userRole() {
+      return request.auth != null && ('role' in request.auth.token) ? request.auth.token.role : '';
+    }
+
+    function isSuperAdmin() {
+      return request.auth != null && (
+        request.auth.token.email.lower() == 'admin@subhassangha.org' ||
+        request.auth.token.email.lower() == 'contact@subhassangha.org' ||
+        request.auth.token.email.lower() == 'subhassanghaadmin@gmail.com' ||
+        request.auth.token.email.lower() == 'contactsubhassanghaadmin@gmail.com' ||
+        request.auth.token.email.lower() == 'debsouvik320@gmail.com' ||
+        userRole() == 'Super Admin' ||
+        (request.auth.token.keys().hasAll(['admin']) && request.auth.token.admin == true)
+      );
+    }
+
+    function hasAnyRole(roles) {
+      return request.auth != null && (isSuperAdmin() || roles.hasAny([userRole()]));
+    }
+
+    function isDraftStatus() {
+      return ('status' in request.resource.data) &&
+             (request.resource.data.status == 'Draft' || request.resource.data.status == 'Hidden');
+    }
+
+    // Public Club Content (read: public; write: role-enforced; Editor: drafts only)
+    match /notices/{noticeId} {
+      allow read: if true;
+      allow create, update: if hasAnyRole(['Admin', 'Content Manager']) || (userRole() == 'Editor' && isDraftStatus());
+      allow delete: if hasAnyRole(['Admin', 'Content Manager']);
+    }
+
+    match /events/{eventId} {
+      allow read: if true;
+      allow create, update: if hasAnyRole(['Admin', 'Content Manager']) || (userRole() == 'Editor' && isDraftStatus());
+      allow delete: if hasAnyRole(['Admin', 'Content Manager']);
+    }
+
+    match /activities/{activityId} {
+      allow read: if true;
+      allow create, update: if hasAnyRole(['Admin', 'Content Manager', 'Committee Admin']) || (userRole() == 'Editor' && isDraftStatus());
+      allow delete: if hasAnyRole(['Admin', 'Content Manager']);
+    }
+
+    match /gallery_photos/{photoId} {
+      allow read: if true;
+      allow create, update: if hasAnyRole(['Admin', 'Content Manager']) || (userRole() == 'Editor' && isDraftStatus());
+      allow delete: if hasAnyRole(['Admin', 'Content Manager']);
+    }
+
+    match /gallery_albums/{albumId} {
+      allow read: if true;
+      allow create, update: if hasAnyRole(['Admin', 'Content Manager']) || (userRole() == 'Editor' && isDraftStatus());
+      allow delete: if hasAnyRole(['Admin', 'Content Manager']);
+    }
+
+    match /videos/{videoId} {
+      allow read: if true;
+      allow create, update: if hasAnyRole(['Admin', 'Content Manager']) || (userRole() == 'Editor' && isDraftStatus());
+      allow delete: if hasAnyRole(['Admin', 'Content Manager']);
+    }
+
+    match /durga_puja_info/{pujaId} {
+      allow read: if true;
+      allow create, update: if hasAnyRole(['Admin', 'Content Manager']) || (userRole() == 'Editor' && isDraftStatus());
+      allow delete: if hasAnyRole(['Admin']);
+    }
+
+    match /committee_members/{memberId} {
+      allow read: if true;
+      allow write: if hasAnyRole(['Admin', 'Committee Admin']);
+    }
+
+    match /committee_meetings/{meetingId} {
+      allow read: if hasAnyRole(['Admin', 'Committee Admin']);
+      allow write: if hasAnyRole(['Committee Admin']);
+    }
+
+    match /website_settings/{settingId} {
+      allow read: if true;
+      allow write: if isSuperAdmin() || (userRole() == 'Content Manager' &&
+        !(settingId in ['upi_id', 'upi_payee_name', 'qr_code_image', 'club_logo', 'firebase_config', 'super_admin_initialized', 'setup_token_hash', 'setup_token_expires_at']));
+    }
+
+    match /blood_camps/{campId} {
+      allow read: if true;
+      allow create, update: if hasAnyRole(['Admin', 'Content Manager']);
+      allow delete: if hasAnyRole(['Admin']);
+    }
+
+    // Dynamic Membership Plans & Pricing (Public read active; strictly Super Admin / Admin write)
+    match /membership_plans/{planId} {
+      allow read: if resource.data.is_active == true || hasAnyRole(['Admin', 'Finance Admin', 'Auditor']);
+      allow create, update, delete: if hasAnyRole(['Admin']) &&
+                                       (!('price' in request.resource.data) || (request.resource.data.price is number && request.resource.data.price >= 0));
+    }
+
+    // Identity Verification Document Types (strictly separated from fee/plan records)
+    match /identity_document_types/{docId} {
+      allow read: if resource.data.is_active == true || hasAnyRole(['Admin', 'Finance Admin', 'Auditor']);
+      allow create, update, delete: if hasAnyRole(['Admin']);
+    }
+
+    // Immutable Membership Price History Log
+    match /membership_price_history/{historyId} {
+      allow read: if hasAnyRole(['Admin', 'Finance Admin', 'Auditor']);
+      allow create: if hasAnyRole(['Admin']);
+      allow update, delete: if false;
+    }
+
+    // Public submissions with validation; strict role-gated reads/writes
+    match /admissions/{admissionId} {
+      allow create: if request.resource.data.keys().hasAll(['fullName', 'phone', 'type']) &&
+                       request.resource.data.fullName is string &&
+                       request.resource.data.fullName.size() > 0 &&
+                       request.resource.data.phone is string;
+      allow read: if hasAnyRole(['Admin', 'Committee Admin']);
+      allow update, delete: if hasAnyRole(['Admin']);
+    }
+
+    // Finance: Super Admin & Finance Admin manage; Auditor is strictly read-only; Admin has NO access
+    match /donations/{donationId} {
+      allow create: if request.resource.data.keys().hasAll(['donor_name']) &&
+                       request.resource.data.donor_name is string &&
+                       request.resource.data.donor_name.size() > 0 &&
+                       (!('amount' in request.resource.data) || request.resource.data.amount == null || (request.resource.data.amount is number && request.resource.data.amount >= 0));
+      allow read: if hasAnyRole(['Finance Admin', 'Auditor']);
+      allow update, delete: if hasAnyRole(['Finance Admin']);
+    }
+
+    match /finance_transactions/{txId} {
+      allow read: if hasAnyRole(['Finance Admin', 'Auditor']);
+      allow write: if hasAnyRole(['Finance Admin']);
+    }
+
+    match /blood_donors/{donorId} {
+      allow create: if request.resource.data.keys().hasAll(['donor_name', 'phone', 'blood_group']);
+      allow read, update, delete: if hasAnyRole(['Admin']);
+    }
+
+    // Members Directory (Super Admin, Admin, Committee Admin only)
+    match /members/{memberId} {
+      allow read, write: if hasAnyRole(['Admin', 'Committee Admin']);
+    }
+
+    // Immutable Audit Logs (Super Admin & Auditor read-only)
+    match /audit_logs/{logId} {
+      allow read: if hasAnyRole(['Auditor']);
+      allow create: if isSuperAdmin() || userRole() in ['Admin', 'Content Manager', 'Finance Admin', 'Committee Admin', 'Editor'];
+      allow update, delete: if false;
+    }
+
+    match /whatsapp_settings/{docId} {
+      allow read: if hasAnyRole(['Admin']);
+      allow write: if isSuperAdmin();
+    }
+
+    match /whatsapp_logs/{logId} {
+      allow read, write: if hasAnyRole(['Admin']);
+    }
+
+    // Admin Users & RBAC (strictly Super Admin for management; users can read only their own doc)
+    match /admin_users/{userId} {
+      allow get: if request.auth != null && (request.auth.uid == userId || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create, update, delete: if isSuperAdmin();
+    }
+
+    // Single-use invitation records (hashed tokens only — Super Admin only; never store raw codes)
+    match /admin_invitations/{inviteId} {
+      allow read: if isSuperAdmin();
+      allow create: if isSuperAdmin() &&
+                       request.resource.data.keys().hasAll(['code_hash', 'code_prefix', 'intended_email', 'suggested_role', 'expires_at', 'used', 'revoked']) &&
+                       request.resource.data.code_hash is string &&
+                       request.resource.data.code_hash.size() == 64 &&
+                       !('invitation_code' in request.resource.data) &&
+                       !('raw_code' in request.resource.data);
+      allow update: if isSuperAdmin() &&
+                       !('invitation_code' in request.resource.data) &&
+                       !('raw_code' in request.resource.data);
+      allow delete: if isSuperAdmin();
+    }
+
+    // System bootstrap lock (trusted backend / Admin SDK only)
+    match /system_config/{docId} {
+      allow read, write: if false;
+    }
+
+    // Deny everything else by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

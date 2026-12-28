@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#07182b">
+<title>Member Dashboard &amp; Digital ID Card | Subhas Sangha Club</title>
+<meta name="description" content="Access your official Subhas Sangha Club Member Dashboard, permanent Membership ID, Membership Details, and printable Digital Membership Card.">
+<link rel="canonical" href="member-dashboard.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Member Dashboard | Subhas Sangha Club Kumarghat">
+<meta property="og:description" content="View your permanent SSC Membership ID, profile, and printable Digital Membership Card.">
+<meta property="og:image" content="club-logo.png">
+<link rel="icon" type="image/png" href="club-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --navy: #061426;
+  --navy2: #0a2036;
+  --panel: #102943;
+  --gold: #e9c982;
+  --teal: #79e0dc;
+  --ivory: #fff6e4;
+  --muted: #b0bdcd;
+  --border: rgba(233,201,130,.24);
+  --success: #2ecc71;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'DM Sans', sans-serif; background: radial-gradient(circle at top right, #0e2d4f, var(--navy) 60%); color: var(--ivory); min-height: 100vh; line-height: 1.6; }
+a { color: inherit; text-decoration: none; }
+.container { width: min(980px, 92%); margin: auto; }
+header { background: rgba(6,20,38,.96); border-bottom: 1px solid var(--border); padding: 14px 0; position: sticky; top: 0; z-index: 50; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand img { width: 42px; height: 42px; object-fit: contain; }
+.brand strong { font: 700 15px 'Cinzel', serif; color: var(--gold); letter-spacing: .8px; display: block; }
+.brand small { font-size: 10px; color: var(--muted); }
+.back-btn { border: 1px solid var(--border); color: var(--gold); padding: 7px 14px; border-radius: 24px; font-size: 12px; }
+main { padding: 38px 0 60px; }
+.hero-head { text-align: center; margin-bottom: 28px; }
+.hero-head h1 { font: 700 clamp(24px, 4vw, 34px) 'Cinzel', serif; color: var(--gold); margin-bottom: 6px; }
+.hero-head p { color: var(--muted); font-size: 14px; }
+.card { background: rgba(16,41,67,.92); border: 1px solid var(--border); border-radius: 16px; padding: 24px; margin-bottom: 22px; box-shadow: 0 12px 32px rgba(0,0,0,.35); }
+.lookup-grid { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; }
+@media (max-width: 720px) { .lookup-grid { grid-template-columns: 1fr; } }
+label { display: block; font-size: 12px; color: var(--gold); margin-bottom: 6px; font-weight: 600; }
+input { width: 100%; padding: 11px 13px; border-radius: 9px; border: 1px solid var(--border); background: #07182b; color: var(--ivory); font-size: 14px; }
+input.mono { font-family: 'JetBrains Mono', monospace; text-transform: uppercase; letter-spacing: 1px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 20px; border-radius: 9px; border: none; background: var(--gold); color: #07182b; font-weight: 700; font-size: 13.5px; cursor: pointer; }
+.btn:disabled { opacity: .6; cursor: not-allowed; }
+.btn-outline { background: transparent; border: 1px solid var(--border); color: var(--gold); }
+.btn-teal { background: var(--teal); color: #061426; }
+.error-box { display: none; margin-top: 14px; padding: 11px 14px; border-radius: 8px; background: rgba(231,76,60,.14); border: 1px solid rgba(231,76,60,.45); color: #ff9c9c; font-size: 13px; }
+.dashboard-wrap { display: none; }
+.id-banner { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; background: linear-gradient(135deg, #071a2e, #113457); border: 1px solid var(--gold); border-radius: 14px; padding: 18px 22px; margin-bottom: 22px; }
+.id-value { font: 700 clamp(20px, 3vw, 28px) 'JetBrains Mono', monospace; color: var(--gold); letter-spacing: 1.5px; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 780px) { .two-col { grid-template-columns: 1fr; } }
+.detail-row { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,.07); font-size: 13.5px; }
+.detail-row span { color: var(--muted); }
+.badge { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 700; background: rgba(46,204,113,.18); color: #2ecc71; border: 1px solid rgba(46,204,113,.4); }
+.badge-warn { background: rgba(243,156,18,.18); color: #f5b041; border-color: rgba(243,156,18,.4); }
+.digital-card { background: linear-gradient(135deg, #071a2e 0%, #0f3358 100%); border: 2px solid var(--gold); border-radius: 18px; padding: 24px; color: var(--ivory); max-width: 480px; margin: 14px auto 0; box-shadow: 0 18px 40px rgba(0,0,0,.45); }
+.dc-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(233,201,130,.3); padding-bottom: 12px; margin-bottom: 16px; gap: 10px; }
+.dc-head img { width: 42px; height: 42px; object-fit: contain; }
+.dc-body { display: flex; gap: 16px; align-items: center; }
+.dc-photo { width: 76px; height: 76px; border-radius: 12px; border: 1px solid var(--gold); background: #061426; display: grid; place-items: center; overflow: hidden; flex-shrink: 0; }
+.dc-photo img { width: 100%; height: 100%; object-fit: cover; }
+.dc-foot { display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed rgba(233,201,130,.3); padding-top: 12px; margin-top: 16px; font-size: 11px; color: var(--muted); }
+@media print {
+  header, .lookup-card, .no-print, .hero-head { display: none !important; }
+  body { background: #fff !important; color: #000 !important; }
+  .digital-card { box-shadow: none !important; margin: 0 auto !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="container topbar">
+    <a href="index.html" class="brand">
+      <img src="club-logo.png" alt="Subhas Sangha Club Logo">
+      <div>
+        <strong>SUBHAS SANGHA CLUB</strong>
+        <small>ESTD. 1979 · REG. NO. 9807 · KUMARGHAT</small>
+      </div>
+    </a>
+    <a href="index.html" class="back-btn">← Back to Website</a>
+  </div>
+</header>
+
+<main class="container">
+  <div class="hero-head">
+    <h1>Member Dashboard &amp; Digital ID Card</h1>
+    <p>Enter your permanent Membership ID and registered 10-digit mobile number to view your official club profile and Digital Membership Card.</p>
+  </div>
+
+  <div class="card lookup-card">
+    <form id="memberLookupForm">
+      <div class="lookup-grid">
+        <div>
+          <label for="lookupMemberId">Unique Membership ID</label>
+          <input id="lookupMemberId" class="mono" type="text" required placeholder="SSC-2027-0001">
+        </div>
+        <div>
+          <label for="lookupPhone">Registered Mobile Number</label>
+          <input id="lookupPhone" type="tel" inputmode="numeric" maxlength="10" required placeholder="10-digit mobile number">
+        </div>
+        <button type="submit" class="btn" id="lookupSubmitBtn">View Dashboard</button>
+      </div>
+    </form>
+    <div id="lookupError" class="error-box" role="alert"></div>
+  </div>
+
+  <div id="dashboardContent" class="dashboard-wrap">
+    <!-- Prominent Member Dashboard ID Banner -->
+    <div class="id-banner">
+      <div>
+        <div style="font-size:11.5px;color:var(--teal);text-transform:uppercase;letter-spacing:1.2px">Permanent Membership ID</div>
+        <div class="id-value" id="dashMemberId">—</div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap" class="no-print">
+        <button type="button" class="btn btn-teal" id="copyMemberIdBtn">Copy Membership ID</button>
+        <button type="button" class="btn btn-outline" id="printCardBtn">🖨 Print Card</button>
+      </div>
+    </div>
+    <p id="copyIdFeedback" class="no-print" style="font-size:12px;color:#2ecc71;min-height:18px;margin-top:-14px;margin-bottom:14px"></p>
+
+    <div class="two-col no-print">
+      <!-- Member Profile -->
+      <div class="card">
+        <h3 style="font:700 16px 'Cinzel',serif;color:var(--gold);margin-bottom:12px">Member Profile</h3>
+        <div class="detail-row"><span>Full Name</span><strong id="profName">—</strong></div>
+        <div class="detail-row"><span>Membership ID</span><strong id="profMemberId" style="color:var(--gold);font-family:'JetBrains Mono',monospace">—</strong></div>
+        <div class="detail-row"><span>Blood Group</span><strong id="profBlood">—</strong></div>
+        <div class="detail-row"><span>Year of Joining</span><strong id="profJoinYear">—</strong></div>
+      </div>
+
+      <!-- Membership Details -->
+      <div class="card">
+        <h3 style="font:700 16px 'Cinzel',serif;color:var(--gold);margin-bottom:12px">Membership Details</h3>
+        <div class="detail-row"><span>Membership ID</span><strong id="detMemberId" style="color:var(--gold);font-family:'JetBrains Mono',monospace">—</strong></div>
+        <div class="detail-row"><span>Category</span><strong id="detCategory">—</strong></div>
+        <div class="detail-row"><span>Status</span><span id="detStatus" class="badge">—</span></div>
+        <div class="detail-row"><span>Validity</span><strong id="detValidity">—</strong></div>
+        <div class="detail-row"><span>ID Assigned</span><strong id="detAssignedAt">—</strong></div>
+        <div class="detail-row"><span>Approved Date</span><strong id="detApprovedAt">—</strong></div>
+      </div>
+    </div>
+
+    <!-- Digital Membership Card -->
+    <div class="card" style="background:transparent;border:none;box-shadow:none;padding:8px 0">
+      <h3 class="no-print" style="font:700 16px 'Cinzel',serif;color:var(--gold);text-align:center;margin-bottom:10px">Official Digital Membership Card</h3>
+      <div class="digital-card" id="digitalMemberCard">
+        <div class="dc-head">
+          <div style="display:flex;align-items:center;gap:10px">
+            <img src="club-logo.png" alt="Subhas Sangha Club">
+            <div>
+              <div style="font:700 15px 'Cinzel',serif;color:var(--gold);letter-spacing:.7px">SUBHAS SANGHA CLUB</div>
+              <div style="font-size:10px;color:var(--muted)">Kumarghat, Tripura · ESTD. 1979 · Reg. 9807</div>
+            </div>
+          </div>
+          <span class="badge" id="cardStatus">Active</span>
+        </div>
+        <div class="dc-body">
+          <div class="dc-photo" id="cardPhotoWrap"><span style="font:700 22px 'Cinzel',serif;color:var(--gold)">SS</span></div>
+          <div>
+            <div style="font:700 18px 'Cinzel',serif;color:#fff" id="cardFullName">—</div>
+            <div style="font:700 15px 'JetBrains Mono',monospace;color:var(--gold);margin:4px 0" id="cardMemberId">—</div>
+            <div style="font-size:12px;color:var(--muted)">Category: <strong style="color:var(--ivory)" id="cardCategory">—</strong></div>
+            <div style="font-size:12px;color:var(--muted)">Validity: <strong style="color:var(--teal)" id="cardValidity">—</strong></div>
+          </div>
+        </div>
+        <div class="dc-foot">
+          <span>Permanent Non-Transferable ID</span>
+          <span>Official Digital Card</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="api.js"></script>
+<script>
+let currentMemberId = "";
+
+function setStatusBadge(el, status) {
+  el.textContent = status || "—";
+  el.className = "badge" + (status === "Active" ? "" : " badge-warn");
+}
+
+function renderMemberDashboard(m) {
+  currentMemberId = m.member_id || "";
+  document.getElementById("dashMemberId").textContent = currentMemberId;
+  document.getElementById("profName").textContent = m.full_name || "—";
+  document.getElementById("profMemberId").textContent = currentMemberId;
+  document.getElementById("profBlood").textContent = m.blood_group || "Not specified";
+  document.getElementById("profJoinYear").textContent = m.year_of_joining || "—";
+
+  document.getElementById("detMemberId").textContent = currentMemberId;
+  document.getElementById("detCategory").textContent = m.category || "General";
+  setStatusBadge(document.getElementById("detStatus"), m.status);
+  document.getElementById("detValidity").textContent = m.membership_validity || "Ongoing / Verified";
+  document.getElementById("detAssignedAt").textContent = (m.id_assigned_at || "").slice(0, 10) || "—";
+  document.getElementById("detApprovedAt").textContent = (m.approved_at || "").slice(0, 10) || "—";
+
+  document.getElementById("cardFullName").textContent = m.full_name || "—";
+  document.getElementById("cardMemberId").textContent = currentMemberId;
+  document.getElementById("cardCategory").textContent = m.category || "General";
+  document.getElementById("cardValidity").textContent = m.membership_validity || "Ongoing";
+  setStatusBadge(document.getElementById("cardStatus"), m.status);
+
+  const photoWrap = document.getElementById("cardPhotoWrap");
+  photoWrap.innerHTML = "";
+  if (m.photo_url) {
+    const img = document.createElement("img");
+    img.src = m.photo_url;
+    img.alt = m.full_name || "Member photo";
+    photoWrap.appendChild(img);
+  } else {
+    const sp = document.createElement("span");
+    sp.style.cssText = "font:700 22px 'Cinzel',serif;color:var(--gold)";
+    sp.textContent = "SS";
+    photoWrap.appendChild(sp);
+  }
+
+  document.getElementById("dashboardContent").style.display = "block";
+}
+
+document.getElementById("memberLookupForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const errBox = document.getElementById("lookupError");
+  const btn = document.getElementById("lookupSubmitBtn");
+  errBox.style.display = "none";
+  document.getElementById("dashboardContent").style.display = "none";
+
+  const memberId = document.getElementById("lookupMemberId").value.trim().toUpperCase();
+  const phone = document.getElementById("lookupPhone").value.trim();
+  btn.disabled = true;
+  btn.textContent = "Verifying...";
+
+  try {
+    const res = await ClubAPI.lookupMemberPortal(memberId, phone);
+    if (!res || !res.member) throw new Error("Member record not found.");
+    renderMemberDashboard(res.member);
+  } catch (err) {
+    errBox.textContent = err.message || "Unable to find a matching member record.";
+    errBox.style.display = "block";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "View Dashboard";
+  }
+});
+
+document.getElementById("copyMemberIdBtn").addEventListener("click", () => {
+  const fb = document.getElementById("copyIdFeedback");
+  if (!currentMemberId) return;
+  navigator.clipboard.writeText(currentMemberId).then(() => {
+    fb.textContent = `✓ Membership ID copied: ${currentMemberId}`;
+    setTimeout(() => { fb.textContent = ""; }, 3000);
+  }).catch(() => {
+    fb.textContent = `Membership ID: ${currentMemberId}`;
+  });
+});
+
+document.getElementById("printCardBtn").addEventListener("click", () => window.print());
+</script>
+</body>
+</html>

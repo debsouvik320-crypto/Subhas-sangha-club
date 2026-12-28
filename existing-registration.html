@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#07182b">
+<title>Existing &amp; Former Members Registration | Subhas Sangha</title>
+<meta name="description" content="Free registration portal for existing, old, and former members of Subhas Sangha Club, Kumarghat, Tripura. No registration fee required.">
+<link rel="canonical" href="existing-registration.html">
+<link rel="icon" type="image/png" href="club-logo.png">
+
+<!-- Social Sharing Metadata -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Existing & Former Member Registration · Subhas Sangha Club">
+<meta property="og:description" content="Free registration drive for veteran, old, and existing members of Subhas Sangha Club Kumarghat to update digital archives.">
+<meta property="og:image" content="club photo.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --navy: #07182b;
+  --panel: #102943;
+  --gold: #e9c982;
+  --teal: #79e0dc;
+  --ivory: #fff6e4;
+  --muted: #b7c5d6;
+  --border: rgba(233,201,130,.25);
+  --success: #2ecc71;
+  --danger: #e74c3c;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  min-height: 100vh;
+  color: var(--ivory);
+  font-family: "DM Sans", sans-serif;
+  background:
+    radial-gradient(circle at top left, rgba(36,106,132,.25), transparent 35%),
+    radial-gradient(circle at bottom right, rgba(233,201,130,.12), transparent 30%),
+    var(--navy);
+  line-height: 1.7;
+}
+a { color: inherit; text-decoration: none; }
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; }
+
+.topbar {
+  padding: 18px 6%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(7,24,43,.94);
+  position: sticky; top: 0; z-index: 100;
+  backdrop-filter: blur(12px);
+}
+.brand { display: flex; align-items: center; gap: 13px; }
+.brand img { width: 52px; height: 52px; object-fit: contain; }
+.brand-name {
+  font-family: "Cinzel", serif; color: var(--gold);
+  font-weight: 700; font-size: 16px; letter-spacing: 1px;
+}
+.brand-subtitle {
+  margin-top: 3px; color: var(--muted); font-size: 10px; letter-spacing: 2px;
+}
+.topbar-actions { display: flex; align-items: center; gap: 12px; }
+.reg-tag {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 14px; border-radius: 20px;
+  background: rgba(121,224,220,.12); border: 1px solid rgba(121,224,220,.35);
+  color: var(--teal); font-size: 11px; font-weight: 700; letter-spacing: 1px;
+}
+.back-link {
+  border: 1px solid var(--border); border-radius: 30px;
+  padding: 8px 16px; color: var(--gold); font-size: 12px; white-space: nowrap;
+}
+.back-link:hover { background: rgba(233,201,130,.1); }
+
+.hero { text-align: center; padding: 45px 18px 25px; }
+.eyebrow {
+  color: var(--teal); font-size: 11px; letter-spacing: 3px;
+  font-weight: 700; text-transform: uppercase;
+}
+h1 {
+  margin: 12px 0 8px; font-family: "Cinzel", serif;
+  font-size: clamp(26px, 4.5vw, 40px); color: var(--gold);
+}
+.hero p {
+  max-width: 680px; margin: auto; color: var(--muted);
+  line-height: 1.7; font-size: 14px;
+}
+.free-badge-banner {
+  display: inline-flex; align-items: center; gap: 10px;
+  margin-top: 18px; padding: 8px 20px; border-radius: 30px;
+  background: rgba(46,204,113,.12); border: 1px solid rgba(46,204,113,.35);
+  color: #2ecc71; font-weight: 700; font-size: 12px; letter-spacing: 1px;
+}
+
+.container { width: min(920px, 92%); margin: 0 auto 60px; }
+.notice {
+  border: 1px solid rgba(121,224,220,.35);
+  background: rgba(121,224,220,.08);
+  border-radius: 14px; padding: 16px 20px; margin-bottom: 24px;
+  color: #d8f8f5; font-size: 13px; line-height: 1.8;
+}
+.form-card {
+  border: 1px solid var(--border);
+  background: linear-gradient(145deg, rgba(16,41,67,.97), rgba(7,24,43,.98));
+  border-radius: 20px; overflow: hidden;
+  box-shadow: 0 25px 70px rgba(0,0,0,.35);
+}
+.form-heading {
+  padding: 22px 28px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+}
+.form-heading h2 {
+  font-family: "Cinzel", serif; font-size: 18px; color: var(--gold);
+}
+.zero-fee-pill {
+  padding: 5px 14px; border-radius: 20px;
+  background: rgba(46,204,113,.18); border: 1px solid #2ecc71;
+  color: #2ecc71; font-size: 11px; font-weight: 700;
+}
+form { padding: 28px; }
+.section { margin-bottom: 32px; }
+.section-title {
+  display: flex; align-items: center; gap: 12px; margin: 0 0 20px;
+  padding-bottom: 12px; border-bottom: 1px solid var(--border);
+  color: var(--gold); font-family: "Cinzel", serif; font-size: 15px;
+}
+.section-number {
+  width: 32px; height: 32px; display: grid; place-items: center; flex-shrink: 0;
+  border-radius: 50%; background: rgba(233,201,130,.15);
+  border: 1px solid var(--border); color: var(--gold); font-size: 12px; font-weight: 700;
+}
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.field { min-width: 0; }
+.full { grid-column: 1 / -1; }
+label {
+  display: block; color: #e7edf4; font-size: 12px; font-weight: 600; margin-bottom: 7px;
+}
+.star { color: var(--gold); }
+input, select, textarea {
+  width: 100%; padding: 13px 14px; color: var(--ivory);
+  background: rgba(3,15,29,.65);
+  border: 1px solid rgba(183,197,214,.24); border-radius: 10px;
+  outline: none; font-size: 13px;
+}
+input:focus, select:focus, textarea:focus {
+  border-color: var(--gold); box-shadow: 0 0 0 3px rgba(233,201,130,.1);
+}
+input::placeholder, textarea::placeholder { color: #6f8399; }
+select option { background: var(--navy); color: #fff; }
+textarea { min-height: 85px; resize: vertical; }
+input[type=file] { padding: 9px; font-size: 12px; }
+input[type=file]::file-selector-button {
+  margin-right: 12px; padding: 7px 12px; border: 0; border-radius: 6px;
+  background: var(--gold); color: var(--navy); font-weight: 700; cursor: pointer;
+}
+.help { display: block; margin-top: 6px; color: var(--muted); font-size: 11px; }
+.check-row {
+  display: flex; align-items: flex-start; gap: 10px; margin: 14px 0;
+  color: var(--muted); font-size: 12px; line-height: 1.7;
+}
+.check-row input { width: auto; margin-top: 4px; accent-color: var(--gold); }
+
+.free-guarantee-box {
+  padding: 18px 20px; border-radius: 12px;
+  background: rgba(46,204,113,.08); border: 1px solid rgba(46,204,113,.35);
+  margin-bottom: 24px;
+}
+.free-guarantee-box h4 {
+  color: #2ecc71; font-family: "Cinzel", serif; font-size: 14px; margin-bottom: 6px;
+}
+.free-guarantee-box p {
+  color: #c4ecd3; font-size: 12px; line-height: 1.7;
+}
+
+.actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+.btn {
+  border: 0; border-radius: 10px; padding: 14px 22px;
+  font-size: 13px; font-weight: 700; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+}
+.btn-primary {
+  color: var(--navy); background: linear-gradient(135deg, #f3d99d, #d9ae59); flex: 1; min-width: 200px;
+}
+.btn-primary:hover { opacity: .95; }
+.btn-outline {
+  color: var(--gold); background: transparent; border: 1px solid var(--border);
+}
+
+.status-box {
+  display: none; padding: 22px; margin-top: 24px; border-radius: 14px;
+  font-size: 13px; line-height: 1.8;
+}
+.status-success {
+  background: rgba(46,204,113,.1); border: 1px solid #2ecc71; color: #d6f8e3;
+}
+.status-error {
+  background: rgba(231,76,60,.12); border: 1px solid #e74c3c; color: #ffcece;
+}
+.ref-pill {
+  font-family: monospace; font-size: 18px; font-weight: 700;
+  color: var(--gold); background: #07182b; padding: 6px 14px;
+  border-radius: 8px; border: 1px solid var(--border); display: inline-block;
+  margin: 6px 0 12px;
+}
+
+footer {
+  text-align: center; padding: 30px 15px; border-top: 1px solid var(--border);
+  color: var(--muted); font-size: 11px; line-height: 1.8; background: #04101f;
+}
+footer span { color: var(--gold); }
+
+@media(max-width: 640px) {
+  .topbar { padding: 14px 4%; }
+  .grid { grid-template-columns: 1fr; }
+  .full { grid-column: auto; }
+  form { padding: 18px; }
+  .actions { flex-direction: column; }
+  .btn-primary { width: 100%; }
+}
+</style>
+</head>
+
+<body>
+
+<header class="topbar">
+  <a class="brand" href="index.html">
+    <img src="club-logo.png" alt="Subhas Sangha Logo" onerror="this.style.display='none'">
+    <div>
+      <div class="brand-name">SUBHAS SANGHA</div>
+      <div class="brand-subtitle">KUMARGHAT, TRIPURA · ESTD. 1979</div>
+    </div>
+  </a>
+  <div class="topbar-actions">
+    <span class="reg-tag">REG. NO.: 9807</span>
+    <a class="back-link" href="index.html">← Back to Website</a>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="eyebrow">Archival &amp; Roster Enrolment</div>
+  <h1>Existing Members Registration</h1>
+  <p>
+    An official service for all existing, veteran, and former members of Subhas Sangha Club, Kumarghat.
+    Enter your club records to ensure your membership history is verified and preserved in the official digital register.
+  </p>
+  <div class="free-badge-banner">
+    ✓ 100% FREE REGISTRATION · NO PAYMENT REQUIRED (₹0 FEE)
+  </div>
+</section>
+
+<main class="container">
+  <div class="notice">
+    <strong>Club Notice for Existing Members:</strong>
+    This form is strictly for existing and historical members of Subhas Sangha Kumarghat.
+    Registration is completely free of charge. No payment gateway or renewal fee is required.
+    All submissions are initially saved as <strong>Pending Verification</strong> and will be reviewed and officially approved by the managing committee.
+  </div>
+
+  <div class="form-card">
+    <div class="form-heading">
+      <h2>Existing Member Enrolment Form</h2>
+      <span class="zero-fee-pill">₹0 Registration Fee</span>
+    </div>
+
+    <form id="existingMemberForm">
+
+      <!-- 01 PERSONAL INFORMATION -->
+      <section class="section">
+        <h3 class="section-title"><span class="section-number">01</span> Personal Details</h3>
+        <div class="grid">
+          <div class="field">
+            <label for="fullName">Full Name <span class="star">*</span></label>
+            <input id="fullName" name="full_name" required maxlength="100" placeholder="Enter your full name">
+          </div>
+          <div class="field">
+            <label for="fatherName">Father's / Guardian's Name</label>
+            <input id="fatherName" name="father_name" maxlength="100" placeholder="Enter father's or guardian's name">
+          </div>
+          <div class="field">
+            <label for="dob">Date of Birth</label>
+            <input id="dob" name="dob" type="date">
+          </div>
+          <div class="field">
+            <label for="bloodGroup">Blood Group</label>
+            <select id="bloodGroup" name="blood_group">
+              <option value="">Select blood group</option>
+              <option>A+</option><option>A-</option>
+              <option>B+</option><option>B-</option>
+              <option>AB+</option><option>AB-</option>
+              <option>O+</option><option>O-</option>
+              <option>Unknown</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="occupation">Occupation / Profession</label>
+            <input id="occupation" name="occupation" placeholder="e.g. Business, Teacher, Retired Service">
+          </div>
+          <div class="field">
+            <label for="photoFile">Member Photograph (Optional)</label>
+            <input type="file" id="photoFile" name="photo" accept="image/jpeg,image/png,image/webp">
+            <small class="help">JPG, PNG or WebP image for your digital membership profile.</small>
+          </div>
+        </div>
+      </section>
+
+      <!-- 02 CONTACT & ADDRESS -->
+      <section class="section">
+        <h3 class="section-title"><span class="section-number">02</span> Contact &amp; Residential Address</h3>
+        <div class="grid">
+          <div class="field">
+            <label for="phone">Mobile Number <span class="star">*</span></label>
+            <input id="phone" name="phone" type="tel" inputmode="numeric"
+                   pattern="[0-9]{10}" maxlength="10" placeholder="10-digit mobile number" required>
+            <small class="help">Used to verify records and prevent duplicate entries.</small>
+          </div>
+          <div class="field">
+            <label for="email">Email Address (Optional)</label>
+            <input id="email" name="email" type="email" placeholder="example@domain.com">
+          </div>
+          <div class="field full">
+            <label for="presentAddress">Present Address <span class="star">*</span></label>
+            <textarea id="presentAddress" name="present_address" required maxlength="500"
+                      placeholder="House / Locality / Ward No., Town, District, PIN"></textarea>
+          </div>
+          <div class="field full">
+            <label for="permanentAddress">Permanent Address</label>
+            <textarea id="permanentAddress" name="permanent_address" maxlength="500"
+                      placeholder="Permanent residence if different from present address"></textarea>
+            <label class="check-row">
+              <input type="checkbox" id="sameAddressCheck">
+              <span>My permanent address is the same as my present address.</span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- 03 HISTORICAL CLUB MEMBERSHIP DETAILS -->
+      <section class="section">
+        <h3 class="section-title"><span class="section-number">03</span> Historical Club Membership Details</h3>
+        <div class="grid">
+          <div class="field">
+            <label for="originalMembershipNo">Original Club Membership Number (If available)</label>
+            <input id="originalMembershipNo" name="original_membership_no" placeholder="e.g. SS-OLD-014 or SS-1985-0014">
+            <small class="help">Your existing physical membership card number or old receipt number, if known.</small>
+          </div>
+          <div class="field">
+            <label for="yearOfJoining">Year of Joining the Club <span class="star">*</span></label>
+            <input id="yearOfJoining" name="year_of_joining" type="number" min="1979" max="2026"
+                   required placeholder="e.g. 1979, 1985, 2012" value="1979">
+            <small class="help">Subhas Sangha Kumarghat was established in 1979.</small>
+          </div>
+          <div class="field">
+            <label for="category">Current Membership Category <span class="star">*</span></label>
+            <select id="category" name="category" required>
+              <option value="General">General Member</option>
+              <option value="Life">Life Member</option>
+              <option value="Executive">Executive / Active Member</option>
+              <option value="Senior / Veteran">Senior / Veteran Member</option>
+              <option value="Founder">Founder Member</option>
+              <option value="Volunteer">Volunteer Member</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="committeeHistory">Past Committee Roles / Activities (Optional)</label>
+            <input id="committeeHistory" name="committee_history" placeholder="e.g. Former Sports Secretary (1995)">
+          </div>
+          <div class="field full">
+            <label for="notes">Additional Archival Notes (Optional)</label>
+            <textarea id="notes" name="notes" maxlength="500"
+                      placeholder="Any additional information regarding your association with Subhas Sangha Club"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- 04 FREE REGISTRATION DECLARATION -->
+      <section class="section">
+        <div class="free-guarantee-box">
+          <h4>Zero Registration Fee Guarantee</h4>
+          <p>
+            In accordance with Subhas Sangha Club rules, all existing, veteran, and historical members are entitled to free enrolment.
+            You will NOT be asked for any payment, UPI transfer, or payment gateway details.
+          </p>
+        </div>
+
+        <label class="check-row">
+          <input type="checkbox" id="declaration" required>
+          <span>
+            I declare that I am a bona fide existing/former member of Subhas Sangha Club, Kumarghat (ESTD. 1979 · Reg. No. 9807).
+            The information submitted is accurate and subject to official committee verification.
+            <span class="star">*</span>
+          </span>
+        </label>
+      </section>
+
+      <div class="actions">
+        <button class="btn btn-primary" type="submit" id="submitBtn">
+          Submit Free Registration Record ↗
+        </button>
+        <button class="btn btn-outline" type="reset" id="resetBtn">
+          Clear Form
+        </button>
+      </div>
+
+      <div id="statusResult" class="status-box" role="status" aria-live="polite"></div>
+    </form>
+  </div>
+</main>
+
+<footer>
+  <span>SUBHAS SANGHA</span> · Kumarghat, Unakoti, Tripura, India · ESTD. 1979 · <span>Registration No.: 9807</span><br>
+  Official Existing Members Roster &amp; Archival Portal
+  <div class="owner-credit" style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(233,201,130,0.18);display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;letter-spacing:0.5px;color:#8fa5bc">
+    <span>Website Designed &amp; Developed by <strong style="color:var(--gold,#e9c982);font-weight:600;letter-spacing:0.8px">Souvik Deb</strong></span>
+  </div>
+</footer>
+
+<!-- Include Unified Club API Client -->
+<script src="api.js"></script>
+
+<script>
+const form = document.getElementById("existingMemberForm");
+const sameAddressCheck = document.getElementById("sameAddressCheck");
+const presentAddress = document.getElementById("presentAddress");
+const permanentAddress = document.getElementById("permanentAddress");
+const statusResult = document.getElementById("statusResult");
+const submitBtn = document.getElementById("submitBtn");
+
+// Same address sync
+sameAddressCheck.addEventListener("change", function() {
+  if (this.checked) permanentAddress.value = presentAddress.value;
+});
+presentAddress.addEventListener("input", function() {
+  if (sameAddressCheck.checked) permanentAddress.value = presentAddress.value;
+});
+
+// Form Submission
+form.addEventListener("submit", async function(e) {
+  e.preventDefault();
+  statusResult.style.display = "none";
+  statusResult.className = "status-box";
+
+  if (!this.checkValidity()) {
+    this.reportValidity();
+    return;
+  }
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Verifying & Saving Record...";
+
+  const formData = new FormData(this);
+
+  // Payload object for API
+  const payload = {
+    full_name: document.getElementById("fullName").value.trim(),
+    father_name: document.getElementById("fatherName").value.trim(),
+    dob: document.getElementById("dob").value,
+    phone: document.getElementById("phone").value.trim(),
+    email: document.getElementById("email").value.trim(),
+    present_address: document.getElementById("presentAddress").value.trim(),
+    permanent_address: document.getElementById("permanentAddress").value.trim() || document.getElementById("presentAddress").value.trim(),
+    original_membership_no: document.getElementById("originalMembershipNo").value.trim(),
+    year_of_joining: document.getElementById("yearOfJoining").value,
+    category: document.getElementById("category").value,
+    blood_group: document.getElementById("bloodGroup").value,
+    occupation: document.getElementById("occupation").value.trim(),
+    notes: (document.getElementById("notes").value.trim() + ' ' + (document.getElementById("committeeHistory").value.trim() ? '[Past Roles: ' + document.getElementById("committeeHistory").value.trim() + ']' : '')).trim()
+  };
+
+  // Ensure combined notes (including committeeHistory) are sent in FormData
+  formData.set("notes", payload.notes);
+
+  try {
+    const res = await ClubAPI.registerExistingMember(formData);
+
+    statusResult.className = "status-box status-success";
+    statusResult.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+        <strong style="color:var(--teal);font-size:16px">✓ Registration Successfully Submitted</strong>
+        <span style="background:rgba(243,156,18,.2);color:#f39c12;padding:4px 10px;border-radius:6px;font-size:11px;font-weight:700">Status: Pending Verification</span>
+      </div>
+      <p style="font-size:12px;color:var(--muted)">Your Registration Reference Number:</p>
+      <div class="ref-pill">${res.registrationId}</div>
+      <p style="font-size:13px;line-height:1.8">
+        Member Name: <strong>${payload.full_name}</strong><br>
+        Registered Mobile: <strong>${payload.phone}</strong><br>
+        Year of Joining: <strong>${payload.year_of_joining}</strong> · Category: <strong>${payload.category}</strong><br>
+        Registration Fee: <strong style="color:#2ecc71">FREE (₹0.00)</strong>
+      </p>
+      <div style="margin-top:14px;padding:12px;background:#081d33;border-radius:10px;border:1px solid rgba(233,201,130,.2);font-size:12px">
+        <strong style="color:var(--gold)">What happens next?</strong><br>
+        Your historical details have been securely recorded in the official database.
+        An authorized administrator will review and verify your record against club archives.
+        Upon committee approval, your record will automatically appear in the active member directory.
+      </div>
+    `;
+    statusResult.style.display = "block";
+    statusResult.scrollIntoView({ behavior: "smooth", block: "center" });
+    form.reset();
+    document.getElementById("yearOfJoining").value = "1979";
+  } catch (err) {
+    statusResult.className = "status-box status-error";
+    statusResult.innerHTML = `
+      <strong style="font-size:15px">✕ Submission Error</strong>
+      <p style="margin-top:6px;font-size:13px">${err.message}</p>
+    `;
+    statusResult.style.display = "block";
+    statusResult.scrollIntoView({ behavior: "smooth", block: "center" });
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Submit Free Registration Record ↗";
+  }
+});
+</script>
+
+</body>
+</html>
