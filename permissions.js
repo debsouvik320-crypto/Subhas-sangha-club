@@ -85,6 +85,7 @@
     'messages.read',
     'messages.write',
     'website.manage',
+    'club_info.manage',
     'branding.manage',
     'payment_settings.manage',
     'uploads.write',
@@ -114,6 +115,7 @@
       'durga_puja.read', 'durga_puja.write', 'durga_puja.publish', 'durga_puja.delete',
       'whatsapp.manage',
       'messages.read', 'messages.write',
+      'club_info.manage',
       'payment_settings.manage',
       'uploads.write'
     ],
@@ -201,6 +203,7 @@
     'sec-admin-users': ['admin_users.manage'],
     'sec-invitations': ['invitations.manage'],
     'sec-website': ['website.manage'],
+    'sec-club-info': ['club_info.manage'],
     'sec-payment-settings': ['payment_settings.manage'],
     'sec-branding': ['branding.manage'],
     'sec-audit-logs': ['audit.read'],

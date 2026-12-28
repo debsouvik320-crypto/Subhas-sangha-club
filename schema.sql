@@ -272,6 +272,8 @@ CREATE TABLE IF NOT EXISTS gallery_photos (
   caption TEXT,
   photo_url TEXT NOT NULL,
   event_date TEXT,
+  event_year INTEGER,
+  file_hash TEXT DEFAULT '',
   status TEXT NOT NULL DEFAULT 'Published' CHECK(status IN ('Published', 'Hidden')),
   display_order INTEGER DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now', 'localtime')),

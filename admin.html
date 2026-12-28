@@ -430,6 +430,108 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
   line-height: 1.7; margin-bottom: 16px;
 }
 
+/* Existing Photo Gallery > Albums & Bulk Upload Styles */
+.gallery-view-tabs {
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 18px;
+  border-bottom: 1px solid var(--border); padding-bottom: 12px;
+}
+.gallery-tab-btn {
+  padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border);
+  background: #07192c; color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer;
+  transition: all .18s ease;
+}
+.gallery-tab-btn:hover { color: var(--ivory); border-color: rgba(233,201,130,.5); }
+.gallery-tab-btn.active { background: var(--gold); color: #061426; border-color: var(--gold); }
+.album-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px;
+}
+.album-card {
+  background: linear-gradient(145deg, #0d233a, #08182a); border: 1px solid var(--border);
+  border-radius: 14px; overflow: hidden; display: flex; flex-direction: column;
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.album-card:hover { transform: translateY(-2px); border-color: var(--gold); box-shadow: 0 10px 28px rgba(0,0,0,.35); }
+.album-cover-wrap {
+  position: relative; width: 100%; height: 170px; background: #04101f; overflow: hidden; cursor: pointer;
+  display: grid; place-items: center;
+}
+.album-cover-wrap img { width: 100%; height: 100%; object-fit: cover; transition: transform .25s ease; }
+.album-card:hover .album-cover-wrap img { transform: scale(1.04); }
+.album-cover-empty { text-align: center; color: #6e849d; font-size: 12px; }
+.album-count-pill {
+  position: absolute; right: 10px; bottom: 10px; background: rgba(6,20,38,.88);
+  border: 1px solid rgba(233,201,130,.45); color: var(--gold); padding: 3px 9px;
+  border-radius: 20px; font-size: 11px; font-weight: 700; backdrop-filter: blur(6px);
+}
+.album-status-pill { position: absolute; left: 10px; top: 10px; }
+.album-card-body { padding: 14px 16px; flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.album-card-title { font: 700 14.5px 'Cinzel', serif; color: var(--gold); cursor: pointer; line-height: 1.35; }
+.album-card-desc {
+  font-size: 12px; color: var(--muted); line-height: 1.5;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.album-card-meta { font-size: 11px; color: var(--teal); display: flex; gap: 10px; flex-wrap: wrap; margin-top: auto; padding-top: 6px; }
+.album-card-actions {
+  display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 14px; border-top: 1px solid rgba(233,201,130,.12);
+  background: rgba(4,16,31,.45);
+}
+.album-hero-banner {
+  background: linear-gradient(135deg, #0d2642, #07192c); border: 1px solid var(--border);
+  border-radius: 14px; padding: 20px 22px; margin-bottom: 18px;
+}
+.album-hero-title { font: 700 clamp(19px, 2.5vw, 24px) 'Cinzel', serif; color: var(--gold); margin: 8px 0 8px; }
+.album-hero-desc { font-size: 13.5px; color: #dbe6f0; line-height: 1.7; max-width: 900px; }
+.album-hero-meta { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; font-size: 12px; color: var(--teal); }
+.album-photo-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 12px;
+}
+.album-photo-tile {
+  position: relative; aspect-ratio: 4/3; border-radius: 10px; overflow: hidden;
+  background: #04101f; border: 1px solid rgba(233,201,130,.18);
+}
+.album-photo-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.album-photo-tile .tile-cover-tag {
+  position: absolute; top: 6px; left: 6px; background: rgba(233,201,130,.92); color: #061426;
+  font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 10px;
+}
+.album-photo-tile .tile-actions {
+  position: absolute; inset: auto 0 0 0; display: flex; gap: 4px; justify-content: flex-end;
+  padding: 6px; background: linear-gradient(transparent, rgba(4,16,31,.9));
+}
+.tile-actions button {
+  padding: 3px 7px; font-size: 10px; border-radius: 5px; border: 1px solid rgba(233,201,130,.35);
+  background: rgba(6,20,38,.88); color: var(--ivory); cursor: pointer;
+}
+.tile-actions button:hover { background: var(--gold); color: #061426; }
+.tile-actions button.danger:hover { background: #e74c3c; color: #fff; border-color: #e74c3c; }
+.bulk-dropzone {
+  border: 2px dashed rgba(121,224,220,.45); border-radius: 12px; padding: 18px 16px;
+  text-align: center; background: rgba(121,224,220,.05); cursor: pointer; transition: all .18s ease;
+}
+.bulk-dropzone:hover, .bulk-dropzone.dragover {
+  border-color: var(--gold); background: rgba(233,201,130,.1);
+}
+.bulk-queue-list {
+  max-height: 230px; overflow-y: auto; margin-top: 10px; border: 1px solid var(--border);
+  border-radius: 10px; background: #04101f; padding: 6px; display: flex; flex-direction: column; gap: 5px;
+}
+.bulk-queue-item {
+  display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 7px;
+  background: rgba(16,41,67,.55); border: 1px solid rgba(255,255,255,.06); font-size: 11.5px;
+}
+.bulk-q-thumb { width: 38px; height: 30px; object-fit: cover; border-radius: 4px; background: #061426; flex-shrink: 0; }
+.bulk-q-info { flex: 1; min-width: 0; }
+.bulk-q-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ivory); font-weight: 600; }
+.bulk-q-sub { font-size: 10.5px; color: var(--muted); }
+.bulk-q-status { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 10px; white-space: nowrap; }
+.bulk-q-status.queued { background: rgba(176,189,205,.15); color: var(--muted); }
+.bulk-q-status.uploading { background: rgba(121,224,220,.18); color: var(--teal); }
+.bulk-q-status.uploaded { background: rgba(46,204,113,.2); color: #2ecc71; }
+.bulk-q-status.duplicate { background: rgba(243,156,18,.2); color: #f5b041; }
+.bulk-q-status.failed { background: rgba(231,76,60,.2); color: #ff8b8b; }
+.bulk-progress-track { width: 100%; height: 9px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; margin-top: 8px; }
+.bulk-progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #79e0dc, #e9c982); transition: width .2s ease; }
+
 @media(max-width: 1024px) {
   aside.admin-sidebar {
     position: fixed; left: -100%; transform: translateX(0);
@@ -696,6 +798,9 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
       </div>
 
       <div class="menu-group-label">Portal &amp; System</div>
+      <div class="nav-item" data-section="sec-club-info">
+        <div class="nav-item-left"><span class="nav-icon">📍</span> Club Information &amp; Contact Settings</div>
+      </div>
       <div class="nav-item" data-section="sec-website">
         <div class="nav-item-left"><span class="nav-icon">🌐</span> Website Homepage</div>
       </div>
@@ -1226,42 +1331,144 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
         <div class="panel">
           <div class="panel-head">
             <h3>Photo Gallery &amp; Event Albums</h3>
-            <div style="display:flex;gap:8px">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button type="button" class="btn btn-outline btn-sm" id="openAddAlbumModalBtn">+ Create Album</button>
               <button type="button" class="btn btn-teal btn-sm" id="openUploadPhotosModalBtn">+ Upload Photos</button>
             </div>
           </div>
           <div class="panel-body">
-            <div class="toolbar-wrap">
-              <select class="select-filter" id="galleryCategoryFilter">
-                <option value="all">All Gallery Categories</option>
-                <option value="Durga Puja">Durga Puja</option>
-                <option value="Tree Plantation">Tree Plantation</option>
-                <option value="Awareness Programs">Awareness Programs</option>
-                <option value="Mega Blood Donation Camp">Mega Blood Donation Camp</option>
-                <option value="Cricket Tournament">Cricket Tournament</option>
-                <option value="Volunteering & Social Work">Volunteering &amp; Social Work</option>
-                <option value="Other Club Events">Other Club Events</option>
-              </select>
+            <!-- Existing View Switcher inside Photo Gallery -->
+            <div class="gallery-view-tabs" id="galleryViewTabs">
+              <button type="button" class="gallery-tab-btn active" id="galleryTabAlbums">📁 Albums (<span id="galleryAlbumsCountBadge">0</span>)</button>
+              <button type="button" class="gallery-tab-btn" id="galleryTabPhotos">🖼️ All Photos (<span id="galleryPhotosCountBadge">0</span>)</button>
             </div>
 
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Preview</th>
-                    <th>Title</th>
-                    <th>Category</th>
-                    <th>Caption</th>
-                    <th>Event Date</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="photosTableBody">
-                  <!-- Loaded dynamically -->
-                </tbody>
-              </table>
+            <!-- 1. ALBUMS LISTING VIEW (Default) -->
+            <div id="galleryAlbumsView">
+              <div class="toolbar-wrap">
+                <select class="select-filter" id="albumCategoryFilter">
+                  <option value="all">All Album Categories</option>
+                  <option value="Durga Puja">Durga Puja</option>
+                  <option value="Tree Plantation">Tree Plantation</option>
+                  <option value="Awareness Programs">Awareness Programs</option>
+                  <option value="Mega Blood Donation Camp">Mega Blood Donation Camp</option>
+                  <option value="Cricket Tournament">Cricket Tournament</option>
+                  <option value="Volunteering & Social Work">Volunteering &amp; Social Work</option>
+                  <option value="Other Club Events">Other Club Events</option>
+                </select>
+                <select class="select-filter" id="albumStatusFilter">
+                  <option value="all">All Statuses</option>
+                  <option value="Published">Published</option>
+                  <option value="Draft">Draft</option>
+                  <option value="Archived">Archived</option>
+                </select>
+              </div>
+              <div id="albumsGrid" class="album-grid">
+                <!-- Loaded dynamically -->
+              </div>
+            </div>
+
+            <!-- 2. SINGLE ALBUM DETAIL VIEW (One Title + One Description + Many Photos) -->
+            <div id="galleryAlbumDetailView" class="hidden">
+              <div style="margin-bottom:14px">
+                <button type="button" class="btn btn-outline btn-sm" id="backToAlbumsListBtn">← Back to Albums</button>
+              </div>
+              <div class="album-hero-banner">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap">
+                  <div style="flex:1;min-width:240px">
+                    <div id="adStatusBadgeWrap" style="margin-bottom:4px"></div>
+                    <h2 class="album-hero-title" id="adTitle"></h2>
+                    <p class="album-hero-desc" id="adDesc"></p>
+                    <div class="album-hero-meta" id="adMeta"></div>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button type="button" class="btn btn-teal btn-sm" id="adAddPhotosBtn">+ Add More Photos</button>
+                    <button type="button" class="btn btn-outline btn-sm" id="adEditAlbumBtn">Edit Album</button>
+                    <button type="button" class="btn btn-outline btn-sm" id="adToggleStatusBtn">Publish / Draft</button>
+                    <a href="gallery.html" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" id="adViewPublicBtn">View Public ↗</a>
+                    <button type="button" class="btn btn-danger btn-sm" id="adDeleteAlbumBtn">Delete Album</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Inline Bulk Add Photos Panel for Existing Album -->
+              <div id="albumAddPhotosPanel" class="hidden" style="background:#07192c;border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:18px">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+                  <strong style="color:var(--teal);font-size:13.5px">Bulk Upload Additional Photographs to This Album</strong>
+                  <div style="display:flex;gap:8px;align-items:center">
+                    <label for="adConcurrency" style="font-size:11.5px;color:var(--muted)">Parallel uploads:</label>
+                    <select id="adConcurrency" style="padding:4px 8px;border-radius:6px;background:#04101f;color:var(--ivory);border:1px solid var(--border);font-size:11.5px">
+                      <option value="2">2</option>
+                      <option value="3" selected>3</option>
+                      <option value="4">4</option>
+                      <option value="5">5</option>
+                    </select>
+                    <button type="button" class="btn btn-outline btn-sm" id="adCloseAddPanelBtn">Close</button>
+                  </div>
+                </div>
+                <div class="bulk-dropzone" id="adDropzone">
+                  <input type="file" id="adPhotoFiles" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" style="display:none">
+                  <div style="font-size:24px;margin-bottom:4px">📸</div>
+                  <div style="font-size:13px;font-weight:700;color:var(--ivory)">Click or drag &amp; drop 60, 70, 100+ photos here</div>
+                  <div style="font-size:11.5px;color:var(--muted);margin-top:3px">Supports JPG, JPEG, PNG, WEBP · Up to 25 MB each · Duplicates skipped automatically</div>
+                </div>
+                <div id="adQueueMeta" style="display:none;margin-top:10px;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px">
+                  <span id="adQueueCount" style="color:var(--gold);font-weight:600">0 photos selected</span>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button type="button" class="btn btn-outline btn-sm" id="adClearQueueBtn">Clear Queue</button>
+                    <button type="button" class="btn btn-warning btn-sm hidden" id="adRetryFailedBtn">Retry Failed</button>
+                    <button type="button" class="btn btn-teal btn-sm" id="adStartUploadBtn">Upload All Selected Photos</button>
+                  </div>
+                </div>
+                <div id="adProgressWrap" style="display:none;margin-top:10px">
+                  <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--teal)">
+                    <span id="adProgressLabel">Preparing...</span>
+                    <span id="adProgressPct">0%</span>
+                  </div>
+                  <div class="bulk-progress-track"><div class="bulk-progress-fill" id="adProgressFill"></div></div>
+                </div>
+                <div id="adSummary" style="display:none;margin-top:10px;padding:9px 12px;border-radius:8px;font-size:12px"></div>
+                <div id="adQueueList" class="bulk-queue-list hidden"></div>
+              </div>
+
+              <div id="albumDetailPhotoGrid" class="album-photo-grid">
+                <!-- Continuous responsive photo grid for this album -->
+              </div>
+            </div>
+
+            <!-- 3. ALL PHOTOS TABLE VIEW (Preserved) -->
+            <div id="galleryAllPhotosView" class="hidden">
+              <div class="toolbar-wrap">
+                <select class="select-filter" id="galleryCategoryFilter">
+                  <option value="all">All Gallery Categories</option>
+                  <option value="Durga Puja">Durga Puja</option>
+                  <option value="Tree Plantation">Tree Plantation</option>
+                  <option value="Awareness Programs">Awareness Programs</option>
+                  <option value="Mega Blood Donation Camp">Mega Blood Donation Camp</option>
+                  <option value="Cricket Tournament">Cricket Tournament</option>
+                  <option value="Volunteering & Social Work">Volunteering &amp; Social Work</option>
+                  <option value="Other Club Events">Other Club Events</option>
+                </select>
+              </div>
+
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Preview</th>
+                      <th>Title</th>
+                      <th>Album</th>
+                      <th>Category</th>
+                      <th>Event Date</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="photosTableBody">
+                    <!-- Loaded dynamically -->
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>
@@ -1347,6 +1554,133 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
                 Historical payment and donation records are always preserved even when you update your UPI ID or QR Code.
               </p>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SECTION: CLUB INFORMATION & CONTACT SETTINGS (ADMIN / SUPER ADMIN ONLY)
+           ==================================================================== -->
+      <section id="sec-club-info" class="admin-sec hidden">
+        <div class="panel" style="margin-bottom:20px">
+          <div class="panel-head">
+            <div>
+              <h3>📍 Club Information &amp; Contact Settings</h3>
+              <p style="font-size:12px;color:var(--muted);margin-top:2px">Manage the official club location and contact numbers shown live in the <strong>Contact &amp; Visit Us</strong> section on the Home Page.</p>
+            </div>
+            <span class="reg-pill" style="margin:0;font-size:11px">Admin &amp; Super Admin Only</span>
+          </div>
+          <div class="panel-body">
+            <form id="clubInfoSettingsForm" novalidate>
+              <div class="grid-2" style="gap:20px;align-items:start">
+                <!-- A. Official Club Location -->
+                <div style="background:#07192c;border:1px solid var(--border);border-radius:12px;padding:18px">
+                  <h4 style="font:700 14px 'Cinzel',serif;color:var(--gold);margin-bottom:14px">A. Official Club Location</h4>
+                  <div class="field">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                      <label for="ciFullAddress" style="margin:0">Club Full Address *</label>
+                      <button type="button" class="btn-act" data-clear-ci="club_address" style="font-size:10px;padding:2px 7px">Clear</button>
+                    </div>
+                    <textarea id="ciFullAddress" rows="2" placeholder="e.g. Subhas Palli, Main Road, Near Town Hall"></textarea>
+                  </div>
+                  <div class="grid-2">
+                    <div class="field">
+                      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                        <label for="ciTown" style="margin:0">Village / Town</label>
+                        <button type="button" class="btn-act" data-clear-ci="club_town" style="font-size:10px;padding:2px 7px">Remove</button>
+                      </div>
+                      <input type="text" id="ciTown" placeholder="e.g. Kumarghat">
+                    </div>
+                    <div class="field">
+                      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                        <label for="ciDistrict" style="margin:0">District</label>
+                        <button type="button" class="btn-act" data-clear-ci="club_district" style="font-size:10px;padding:2px 7px">Remove</button>
+                      </div>
+                      <input type="text" id="ciDistrict" placeholder="e.g. Unakoti">
+                    </div>
+                  </div>
+                  <div class="grid-2">
+                    <div class="field">
+                      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                        <label for="ciState" style="margin:0">State</label>
+                        <button type="button" class="btn-act" data-clear-ci="club_state" style="font-size:10px;padding:2px 7px">Remove</button>
+                      </div>
+                      <input type="text" id="ciState" placeholder="e.g. Tripura">
+                    </div>
+                    <div class="field">
+                      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                        <label for="ciPinCode" style="margin:0">PIN Code</label>
+                        <button type="button" class="btn-act" data-clear-ci="club_pin_code" style="font-size:10px;padding:2px 7px">Remove</button>
+                      </div>
+                      <input type="text" id="ciPinCode" maxlength="6" inputmode="numeric" placeholder="e.g. 799264">
+                    </div>
+                  </div>
+                  <div class="field">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                      <label for="ciMapsUrl" style="margin:0">Google Maps Location URL</label>
+                      <div style="display:flex;gap:6px">
+                        <a id="ciMapsPreviewLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-act hidden" style="font-size:10px;padding:2px 7px;color:var(--teal)">Preview ↗</a>
+                        <button type="button" class="btn-act" data-clear-ci="google_maps_url" style="font-size:10px;padding:2px 7px">Remove</button>
+                      </div>
+                    </div>
+                    <input type="url" id="ciMapsUrl" placeholder="https://maps.google.com/?q=...">
+                  </div>
+                </div>
+
+                <!-- B. Official Contact Information -->
+                <div style="background:#07192c;border:1px solid var(--border);border-radius:12px;padding:18px">
+                  <h4 style="font:700 14px 'Cinzel',serif;color:var(--gold);margin-bottom:14px">B. Official Contact Information</h4>
+                  <div class="field">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                      <label for="ciPhone" style="margin:0">Official Club Contact Number</label>
+                      <button type="button" class="btn-act" data-clear-ci="club_phone" style="font-size:10px;padding:2px 7px">Remove</button>
+                    </div>
+                    <input type="tel" id="ciPhone" placeholder="e.g. +91 98765 43210">
+                  </div>
+                  <div class="field">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                      <label for="ciWhatsapp" style="margin:0">WhatsApp Contact Number <small style="color:var(--muted)">(Optional)</small></label>
+                      <button type="button" class="btn-act" data-clear-ci="club_whatsapp" style="font-size:10px;padding:2px 7px">Remove</button>
+                    </div>
+                    <input type="tel" id="ciWhatsapp" placeholder="e.g. +91 98765 43210">
+                  </div>
+                  <div class="field">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                      <label for="ciEmail" style="margin:0">Official Email Address <small style="color:var(--muted)">(Optional)</small></label>
+                      <button type="button" class="btn-act" data-clear-ci="club_email" style="font-size:10px;padding:2px 7px">Remove</button>
+                    </div>
+                    <input type="email" id="ciEmail" placeholder="e.g. contact@subhassangha.org">
+                  </div>
+                  <div class="field">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                      <label for="ciAltPhone" style="margin:0">Additional Contact Number <small style="color:var(--muted)">(Optional)</small></label>
+                      <button type="button" class="btn-act" data-clear-ci="club_alt_phone" style="font-size:10px;padding:2px 7px">Remove</button>
+                    </div>
+                    <input type="tel" id="ciAltPhone" placeholder="Optional secondary phone number">
+                  </div>
+                </div>
+              </div>
+
+              <div id="clubInfoFeedback" style="display:none;margin-top:16px;padding:11px 14px;border-radius:8px;font-size:12.5px" role="status"></div>
+
+              <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px">
+                <button type="submit" class="btn btn-teal" id="saveClubInfoBtn">Save Club Information &amp; Contact Settings</button>
+                <button type="button" class="btn btn-outline" id="reloadClubInfoBtn">Reload Saved Values</button>
+                <a href="index.html#contact" target="_blank" rel="noopener noreferrer" class="btn btn-outline">View on Home Page ↗</a>
+                <span id="ciLastUpdatedLabel" style="font-size:11.5px;color:var(--muted);margin-left:auto"></span>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Live Preview Card -->
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Live Home Page Preview — Contact &amp; Visit Us</h3>
+            <span style="font-size:11.5px;color:var(--teal)">Optional fields auto-hide when empty</span>
+          </div>
+          <div class="panel-body">
+            <div id="clubInfoLivePreview" style="background:linear-gradient(145deg,#0d233a,#07192c);border:1px solid var(--border);border-radius:12px;padding:18px;font-size:13px;line-height:1.7"></div>
           </div>
         </div>
       </section>
@@ -2555,6 +2889,12 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
     </div>
     <form id="galleryUploadForm">
       <div class="field">
+        <label for="gUploadAlbum">Target Album (Optional — keeps photos grouped together)</label>
+        <select id="gUploadAlbum">
+          <option value="">— No Album (Standalone Photo) —</option>
+        </select>
+      </div>
+      <div class="field">
         <label for="gUploadCat">Category *</label>
         <select id="gUploadCat" required>
           <option value="Durga Puja">Durga Puja</option>
@@ -2567,22 +2907,29 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
         </select>
       </div>
       <div class="field">
-        <label for="gUploadTitle">Photograph Title</label>
+        <label for="gUploadTitle">Photograph Title (Optional — auto-uses filename when blank)</label>
         <input type="text" id="gUploadTitle" placeholder="e.g. Mandap Inauguration">
       </div>
       <div class="field">
-        <label for="gUploadCaption">Caption / Event Details</label>
+        <label for="gUploadCaption">Caption / Event Details (Optional)</label>
         <textarea id="gUploadCaption" rows="2"></textarea>
       </div>
       <div class="field">
-        <label for="gUploadFiles">Select Image Files (Multiple supported)</label>
-        <input type="file" id="gUploadFiles" multiple accept="image/*">
+        <label for="gUploadFiles">Select Image Files (60–100+ JPG, JPEG, PNG, WEBP supported)</label>
+        <input type="file" id="gUploadFiles" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
       </div>
       <div class="field">
         <label for="gUploadUrl">Or Provide Image URL</label>
         <input type="text" id="gUploadUrl" placeholder="https://... or club photo.png">
       </div>
-      <button type="submit" class="btn btn-teal btn-block">Upload &amp; Save Photographs ↗</button>
+      <div id="gUploadProgressWrap" style="display:none;margin-bottom:12px">
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--teal)">
+          <span id="gUploadProgressLabel">Uploading...</span>
+          <span id="gUploadProgressPct">0%</span>
+        </div>
+        <div class="bulk-progress-track"><div class="bulk-progress-fill" id="gUploadProgressFill"></div></div>
+      </div>
+      <button type="submit" class="btn btn-teal btn-block" id="gUploadSubmitBtn">Upload &amp; Save Photographs ↗</button>
     </form>
   </div>
 </div>
@@ -2612,19 +2959,20 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
   </div>
 </div>
 
-<!-- 8. Create Gallery Album Modal -->
+<!-- 8. Create / Edit Gallery Album Modal (with Bulk 100+ Photo Upload) -->
 <div id="galleryAlbumModal" class="modal-overlay">
-  <div class="modal-card" style="max-width:540px">
+  <div class="modal-card" style="max-width:700px;max-height:92vh;overflow-y:auto">
     <div class="modal-head">
-      <h3>Create Gallery Album</h3>
+      <h3 id="galleryAlbumModalTitle">Create Gallery Album</h3>
       <button type="button" class="modal-close">&times;</button>
     </div>
     <form id="galleryAlbumForm">
+      <input type="hidden" id="editAlbumId" value="">
       <div class="field">
         <label for="gaTitle">Album Title *</label>
-        <input type="text" id="gaTitle" required placeholder="e.g. Durga Puja 2026 Highlights">
+        <input type="text" id="gaTitle" required placeholder="e.g. DURGA PUJA 2026 | THE FESTIVAL COLLECTION">
       </div>
-      <div class="grid-2">
+      <div class="grid-3">
         <div class="field">
           <label for="gaCategory">Category *</label>
           <select id="gaCategory" required>
@@ -2638,15 +2986,64 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
           </select>
         </div>
         <div class="field">
-          <label for="gaDate">Event Date / Month</label>
-          <input type="text" id="gaDate" placeholder="e.g. October 2026">
+          <label for="gaDate">Event Date / Range</label>
+          <input type="text" id="gaDate" placeholder="e.g. 16 Oct – 22 Oct 2026">
+        </div>
+        <div class="field">
+          <label for="gaStatus">Album Visibility *</label>
+          <select id="gaStatus">
+            <option value="Published">Published (Visible on Website)</option>
+            <option value="Draft">Draft (Hidden from Public)</option>
+            <option value="Archived">Archived (Hidden from Public)</option>
+          </select>
         </div>
       </div>
       <div class="field">
-        <label for="gaDesc">Album Description</label>
-        <textarea id="gaDesc" rows="3" placeholder="Brief description of this event album..."></textarea>
+        <label for="gaDesc">Album Description (Shown once at the top of the album)</label>
+        <textarea id="gaDesc" rows="3" placeholder="A complete visual journey of this event..."></textarea>
       </div>
-      <button type="submit" class="btn btn-teal btn-block">Create Album ↗</button>
+
+      <!-- Integrated Bulk Photo Upload Section (Create Mode) -->
+      <div id="gaBulkUploadSection" style="margin-top:8px;padding-top:14px;border-top:1px solid var(--border)">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <label style="font-size:12.5px;font-weight:700;color:var(--teal);margin:0">Add Photographs to This Album (Optional — select 60, 70, 100+ at once)</label>
+          <div style="display:flex;gap:6px;align-items:center">
+            <label for="gaConcurrency" style="font-size:11px;color:var(--muted);margin:0">Parallel uploads:</label>
+            <select id="gaConcurrency" style="padding:3px 7px;border-radius:6px;background:#04101f;color:var(--ivory);border:1px solid var(--border);font-size:11px">
+              <option value="2">2</option>
+              <option value="3" selected>3</option>
+              <option value="4">4</option>
+              <option value="5">5</option>
+            </select>
+          </div>
+        </div>
+        <div class="bulk-dropzone" id="gaDropzone">
+          <input type="file" id="gaPhotoFiles" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" style="display:none">
+          <div style="font-size:24px;margin-bottom:4px">📸</div>
+          <div style="font-size:13px;font-weight:700;color:var(--ivory)">Click to select or drag &amp; drop photographs here</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:3px">Supports JPG, JPEG, PNG, WEBP · All photos stay inside this single album</div>
+        </div>
+        <div id="gaQueueMeta" style="display:none;margin-top:10px;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px">
+          <span id="gaQueueCount" style="color:var(--gold);font-weight:600">0 photos selected</span>
+          <button type="button" class="btn btn-outline btn-sm" id="gaClearQueueBtn">Clear Selected</button>
+        </div>
+        <div id="gaQueueList" class="bulk-queue-list hidden"></div>
+      </div>
+
+      <div id="gaProgressWrap" style="display:none;margin-top:14px">
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--teal)">
+          <span id="gaProgressLabel">Preparing upload...</span>
+          <span id="gaProgressPct">0%</span>
+        </div>
+        <div class="bulk-progress-track"><div class="bulk-progress-fill" id="gaProgressFill"></div></div>
+      </div>
+      <div id="gaSummary" style="display:none;margin-top:12px;padding:10px 12px;border-radius:8px;font-size:12.5px"></div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
+        <button type="submit" class="btn btn-teal" style="flex:1;min-width:180px" id="gaSubmitBtn">Create Album ↗</button>
+        <button type="button" class="btn btn-warning hidden" id="gaRetryFailedBtn">Retry Failed Photos</button>
+        <button type="button" class="btn btn-outline hidden" id="gaOpenCreatedAlbumBtn">Open Album →</button>
+      </div>
     </form>
   </div>
 </div>
@@ -2990,6 +3387,14 @@ let bloodCampsList = [];
 let noticesList = [];
 let donationsList = [];
 let galleryList = [];
+let albumsList = [];
+let activeAlbumId = null;
+let activeAlbumData = null;
+let activeAlbumPhotos = [];
+let galleryViewMode = 'albums'; // 'albums' | 'photos' | 'detail'
+let lastCreatedAlbumId = null;
+let gaUploader = null;
+let adUploader = null;
 let auditList = [];
 let eventsList = [];
 let pujaList = [];
@@ -3606,19 +4011,651 @@ async function loadNotices() {
   }
 }
 
-// 7. Gallery Loader
+// 7. Existing Photo Gallery & Albums System (Albums + Detail View + Bulk Uploader)
+const ALLOWED_ALBUM_PHOTO_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+const ALLOWED_ALBUM_PHOTO_EXT_RX = /\.(jpe?g|png|webp)$/i;
+const MAX_ALBUM_PHOTO_BYTES = 25 * 1024 * 1024;
+
+function formatBytesShort(bytes) {
+  if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function createBulkPhotoUploader(cfg) {
+  const dropzone = document.getElementById(cfg.dropzoneId);
+  const fileInput = document.getElementById(cfg.fileInputId);
+  const queueList = document.getElementById(cfg.queueListId);
+  const queueMeta = document.getElementById(cfg.queueMetaId);
+  const queueCount = document.getElementById(cfg.queueCountId);
+  const clearBtn = document.getElementById(cfg.clearBtnId);
+  const progressWrap = document.getElementById(cfg.progressWrapId);
+  const progressLabel = document.getElementById(cfg.progressLabelId);
+  const progressPct = document.getElementById(cfg.progressPctId);
+  const progressFill = document.getElementById(cfg.progressFillId);
+  const summaryEl = document.getElementById(cfg.summaryId);
+  const retryBtn = document.getElementById(cfg.retryBtnId);
+  const concurrencyEl = document.getElementById(cfg.concurrencyId);
+
+  let items = [];
+  let itemSeq = 1;
+  let running = false;
+  let lastAlbumCtx = null;
+
+  function fileKey(file) {
+    return `${file.name}::${file.size}::${file.lastModified}`;
+  }
+
+  function revokeItemThumb(item) {
+    if (item && item.thumbUrl) {
+      try { URL.revokeObjectURL(item.thumbUrl); } catch (_) {}
+      item.thumbUrl = null;
+    }
+  }
+
+  function addFiles(fileList) {
+    if (!fileList || fileList.length === 0) return;
+    const existingKeys = new Set(items.map(it => it.key));
+    let skippedInvalid = 0;
+    let skippedDupLocal = 0;
+    Array.from(fileList).forEach(file => {
+      const extOk = ALLOWED_ALBUM_PHOTO_EXT_RX.test(file.name || '');
+      const mimeOk = !file.type || ALLOWED_ALBUM_PHOTO_TYPES.has(file.type.toLowerCase());
+      if (!extOk || !mimeOk || file.size > MAX_ALBUM_PHOTO_BYTES) {
+        skippedInvalid++;
+        return;
+      }
+      const key = fileKey(file);
+      if (existingKeys.has(key)) {
+        skippedDupLocal++;
+        return;
+      }
+      existingKeys.add(key);
+      items.push({
+        id: itemSeq++,
+        key,
+        file,
+        name: file.name,
+        size: file.size,
+        status: 'queued', // 'queued' | 'uploading' | 'uploaded' | 'duplicate' | 'failed'
+        progress: 0,
+        error: '',
+        thumbUrl: null
+      });
+    });
+    if (summaryEl && (skippedInvalid > 0 || skippedDupLocal > 0)) {
+      summaryEl.style.display = 'block';
+      summaryEl.style.background = 'rgba(243,156,18,.12)';
+      summaryEl.style.border = '1px solid rgba(243,156,18,.38)';
+      summaryEl.style.color = '#f6d28a';
+      const notes = [];
+      if (skippedInvalid) notes.push(`${skippedInvalid} unsupported/oversized file(s) skipped (JPG/JPEG/PNG/WEBP, max 25 MB)`);
+      if (skippedDupLocal) notes.push(`${skippedDupLocal} duplicate file(s) already in queue skipped`);
+      summaryEl.textContent = notes.join(' · ');
+    }
+    renderQueue();
+  }
+
+  function renderQueue() {
+    if (!queueList || !queueMeta || !queueCount) return;
+    const total = items.length;
+    if (total === 0) {
+      queueList.classList.add('hidden');
+      queueMeta.style.display = 'none';
+      if (retryBtn) retryBtn.classList.add('hidden');
+      return;
+    }
+    const failedCount = items.filter(i => i.status === 'failed').length;
+    const uploadedCount = items.filter(i => i.status === 'uploaded').length;
+    const queuedCount = items.filter(i => i.status === 'queued').length;
+    const dupCount = items.filter(i => i.status === 'duplicate').length;
+
+    queueMeta.style.display = 'flex';
+    const parts = [`${total} photo(s)`];
+    if (queuedCount) parts.push(`${queuedCount} ready`);
+    if (uploadedCount) parts.push(`${uploadedCount} uploaded`);
+    if (dupCount) parts.push(`${dupCount} duplicate`);
+    if (failedCount) parts.push(`${failedCount} failed`);
+    queueCount.textContent = parts.join(' · ');
+    if (retryBtn) retryBtn.classList.toggle('hidden', failedCount === 0 || running);
+
+    queueList.classList.remove('hidden');
+    // Render compact rows cleanly; lazy-generate object URLs for up to first 60 visible items to keep 100+ queues ultra-fast
+    queueList.innerHTML = '';
+    items.forEach((item, idx) => {
+      const row = document.createElement('div');
+      row.className = 'bulk-queue-item';
+      row.id = `${cfg.queueListId}_item_${item.id}`;
+
+      const showThumb = idx < 60;
+      if (showThumb && !item.thumbUrl && item.file) {
+        try { item.thumbUrl = URL.createObjectURL(item.file); } catch (_) {}
+      }
+      const thumbHtml = showThumb && item.thumbUrl
+        ? `<img src="${item.thumbUrl}" class="bulk-q-thumb" loading="lazy" alt="">`
+        : `<div class="bulk-q-thumb" style="display:grid;place-items:center;font-size:12px;color:var(--muted)">🖼️</div>`;
+
+      const statusLabel = item.status === 'uploading'
+        ? `Uploading ${item.progress}%`
+        : (item.status === 'uploaded' ? 'Uploaded ✓'
+          : (item.status === 'duplicate' ? 'Duplicate'
+            : (item.status === 'failed' ? 'Failed ✕' : 'Queued')));
+
+      row.innerHTML = `
+        ${thumbHtml}
+        <div class="bulk-q-info">
+          <div class="bulk-q-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
+          <div class="bulk-q-sub">${formatBytesShort(item.size)}${item.error ? ` · <span style="color:#ff8b8b">${escapeHtml(item.error)}</span>` : ''}</div>
+        </div>
+        <span class="bulk-q-status ${item.status}">${statusLabel}</span>
+        ${item.status === 'failed' && !running ? `<button type="button" class="btn-act" data-retry="${item.id}" style="padding:2px 7px;font-size:10px">Retry</button>` : ''}
+        ${item.status !== 'uploading' && item.status !== 'uploaded' && !running ? `<button type="button" class="btn-act btn-act-danger" data-remove="${item.id}" style="padding:2px 7px;font-size:10px" title="Remove before upload">✕</button>` : ''}
+      `;
+      queueList.appendChild(row);
+    });
+
+    queueList.querySelectorAll('[data-remove]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const rid = Number(btn.dataset.remove);
+        const found = items.find(i => i.id === rid);
+        revokeItemThumb(found);
+        items = items.filter(i => i.id !== rid);
+        renderQueue();
+      });
+    });
+    queueList.querySelectorAll('[data-retry]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const rid = Number(btn.dataset.retry);
+        const found = items.find(i => i.id === rid);
+        if (found && lastAlbumCtx) {
+          found.status = 'queued';
+          found.error = '';
+          runUpload(lastAlbumCtx, true);
+        }
+      });
+    });
+  }
+
+  function updateRowFast(item) {
+    const row = document.getElementById(`${cfg.queueListId}_item_${item.id}`);
+    if (!row) return;
+    const st = row.querySelector('.bulk-q-status');
+    if (st) {
+      st.className = `bulk-q-status ${item.status}`;
+      st.textContent = item.status === 'uploading'
+        ? `Uploading ${item.progress}%`
+        : (item.status === 'uploaded' ? 'Uploaded ✓'
+          : (item.status === 'duplicate' ? 'Duplicate'
+            : (item.status === 'failed' ? 'Failed ✕' : 'Queued')));
+    }
+    const sub = row.querySelector('.bulk-q-sub');
+    if (sub) {
+      sub.innerHTML = `${formatBytesShort(item.size)}${item.error ? ` · <span style="color:#ff8b8b">${escapeHtml(item.error)}</span>` : ''}`;
+    }
+  }
+
+  function updateOverallProgress(targetList) {
+    if (!progressWrap || !progressFill || !progressLabel || !progressPct) return;
+    const total = targetList.length || 1;
+    const done = targetList.filter(i => i.status === 'uploaded' || i.status === 'duplicate' || i.status === 'failed').length;
+    const activePct = targetList.reduce((acc, i) => acc + (i.status === 'uploading' ? (i.progress || 0) : (i.status === 'queued' ? 0 : 100)), 0);
+    const pct = Math.min(100, Math.round(activePct / total));
+    progressWrap.style.display = 'block';
+    progressFill.style.width = `${pct}%`;
+    progressPct.textContent = `${pct}%`;
+    progressLabel.textContent = `Uploading ${done} of ${total} photograph(s)...`;
+  }
+
+  async function runUpload(albumCtx, retryOnly = false) {
+    if (running) return { uploaded: 0, skipped: 0, failed: 0 };
+    lastAlbumCtx = albumCtx;
+    if (retryOnly) {
+      items.forEach(i => {
+        if (i.status === 'failed') { i.status = 'queued'; i.error = ''; i.progress = 0; }
+      });
+    }
+    const toUpload = items.filter(i => i.status === 'queued');
+    if (toUpload.length === 0) {
+      return { uploaded: 0, skipped: 0, failed: 0 };
+    }
+
+    running = true;
+    if (clearBtn) clearBtn.disabled = true;
+    if (retryBtn) retryBtn.classList.add('hidden');
+    if (summaryEl) summaryEl.style.display = 'none';
+    const concurrency = Math.max(1, Math.min(6, parseInt((concurrencyEl && concurrencyEl.value) || '3', 10) || 3));
+    let nextIdx = 0;
+
+    updateOverallProgress(items);
+    renderQueue();
+
+    async function worker() {
+      while (nextIdx < toUpload.length) {
+        const current = toUpload[nextIdx++];
+        current.status = 'uploading';
+        current.progress = 0;
+        current.error = '';
+        updateRowFast(current);
+        updateOverallProgress(items);
+
+        const fd = new FormData();
+        if (albumCtx.album_id) fd.append('album_id', String(albumCtx.album_id));
+        if (albumCtx.category) fd.append('category', albumCtx.category);
+        if (albumCtx.event_date) fd.append('event_date', albumCtx.event_date);
+        fd.append('photos', current.file);
+
+        try {
+          const res = await ClubAPI.uploadGalleryPhotoWithProgress(fd, (pct) => {
+            current.progress = pct;
+            updateRowFast(current);
+            updateOverallProgress(items);
+          });
+          if (res && res.skipped > 0 && (!res.count || res.count === 0)) {
+            current.status = 'duplicate';
+            current.error = 'Already in this album';
+          } else {
+            current.status = 'uploaded';
+          }
+          current.progress = 100;
+        } catch (err) {
+          current.status = 'failed';
+          current.error = err.message || 'Upload error';
+        }
+        updateRowFast(current);
+        updateOverallProgress(items);
+      }
+    }
+
+    const workers = [];
+    for (let w = 0; w < Math.min(concurrency, toUpload.length); w++) {
+      workers.push(worker());
+    }
+    await Promise.all(workers);
+
+    running = false;
+    if (clearBtn) clearBtn.disabled = false;
+
+    const uploaded = items.filter(i => i.status === 'uploaded').length;
+    const skipped = items.filter(i => i.status === 'duplicate').length;
+    const failed = items.filter(i => i.status === 'failed').length;
+
+    if (progressLabel && progressPct && progressFill) {
+      progressFill.style.width = '100%';
+      progressPct.textContent = '100%';
+      progressLabel.textContent = failed > 0 ? 'Upload finished with some failures.' : 'All photographs processed!';
+    }
+    if (summaryEl) {
+      summaryEl.style.display = 'block';
+      if (failed > 0) {
+        summaryEl.style.background = 'rgba(231,76,60,.12)';
+        summaryEl.style.border = '1px solid rgba(231,76,60,.4)';
+        summaryEl.style.color = '#ffb3b3';
+      } else {
+        summaryEl.style.background = 'rgba(46,204,113,.12)';
+        summaryEl.style.border = '1px solid rgba(46,204,113,.4)';
+        summaryEl.style.color = '#9cf0be';
+      }
+      summaryEl.textContent = `Summary: ${uploaded} uploaded · ${skipped} duplicate skipped · ${failed} failed.${failed > 0 ? ' All uploaded photos are already saved—click "Retry Failed" to retry only failed photos.' : ''}`;
+    }
+
+    renderQueue();
+    if (typeof cfg.onComplete === 'function') {
+      await cfg.onComplete({ uploaded, skipped, failed });
+    }
+    return { uploaded, skipped, failed };
+  }
+
+  function clear() {
+    if (running) return;
+    items.forEach(revokeItemThumb);
+    items = [];
+    if (fileInput) fileInput.value = '';
+    if (progressWrap) progressWrap.style.display = 'none';
+    if (progressFill) progressFill.style.width = '0%';
+    if (summaryEl) summaryEl.style.display = 'none';
+    renderQueue();
+  }
+
+  if (dropzone && fileInput) {
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      addFiles(fileInput.files);
+      fileInput.value = '';
+    });
+    ['dragenter', 'dragover'].forEach(ev => {
+      dropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzone.classList.add('dragover');
+      });
+    });
+    ['dragleave', 'drop'].forEach(ev => {
+      dropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzone.classList.remove('dragover');
+      });
+    });
+    dropzone.addEventListener('drop', (e) => {
+      if (e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files);
+    });
+  }
+  if (clearBtn) clearBtn.addEventListener('click', clear);
+  if (retryBtn) {
+    retryBtn.addEventListener('click', () => {
+      if (lastAlbumCtx) runUpload(lastAlbumCtx, true);
+    });
+  }
+
+  return {
+    getQueuedCount: () => items.filter(i => i.status === 'queued').length,
+    getTotalCount: () => items.length,
+    getFailedCount: () => items.filter(i => i.status === 'failed').length,
+    isRunning: () => running,
+    setContext: (ctx) => { lastAlbumCtx = ctx; },
+    start: (ctx) => runUpload(ctx, false),
+    retryFailed: (ctx) => runUpload(ctx || lastAlbumCtx, true),
+    clear
+  };
+}
+
+function setGalleryViewMode(mode) {
+  galleryViewMode = mode;
+  const albumsView = document.getElementById('galleryAlbumsView');
+  const detailView = document.getElementById('galleryAlbumDetailView');
+  const photosView = document.getElementById('galleryAllPhotosView');
+  const tabAlbums = document.getElementById('galleryTabAlbums');
+  const tabPhotos = document.getElementById('galleryTabPhotos');
+  if (albumsView) albumsView.classList.toggle('hidden', mode !== 'albums');
+  if (detailView) detailView.classList.toggle('hidden', mode !== 'detail');
+  if (photosView) photosView.classList.toggle('hidden', mode !== 'photos');
+  if (tabAlbums) tabAlbums.classList.toggle('active', mode === 'albums' || mode === 'detail');
+  if (tabPhotos) tabPhotos.classList.toggle('active', mode === 'photos');
+}
+
+function populateAlbumSelects() {
+  const sel = document.getElementById('gUploadAlbum');
+  if (!sel) return;
+  const prevVal = sel.value;
+  sel.innerHTML = '<option value="">— No Album (Standalone Photo) —</option>';
+  (albumsList || []).forEach(a => {
+    const opt = document.createElement('option');
+    opt.value = a.id;
+    opt.textContent = `${a.title} (${a.status} · ${a.photo_count || 0} photos)`;
+    sel.appendChild(opt);
+  });
+  if (prevVal) sel.value = prevVal;
+}
+
 async function loadGallery() {
-  const tbody = document.getElementById("photosTableBody");
+  const albumsGrid = document.getElementById('albumsGrid');
+  const tbody = document.getElementById('photosTableBody');
   try {
-    galleryList = await ClubAPI.getGalleryPhotos();
+    const [albums, photos] = await Promise.all([
+      ClubAPI.getGalleryAlbums(true),
+      ClubAPI.getGalleryPhotos({ include_all: 1 })
+    ]);
+    albumsList = Array.isArray(albums) ? albums : [];
+    galleryList = Array.isArray(photos) ? photos : [];
+
+    const albBadge = document.getElementById('galleryAlbumsCountBadge');
+    const phBadge = document.getElementById('galleryPhotosCountBadge');
+    if (albBadge) albBadge.textContent = albumsList.length;
+    if (phBadge) phBadge.textContent = galleryList.length;
+
+    populateAlbumSelects();
+    renderAlbumsGrid();
     renderGalleryTable();
+
+    if (galleryViewMode === 'detail' && activeAlbumId) {
+      await openAlbumDetail(activeAlbumId, true);
+    }
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="7" style="color:var(--muted);text-align:center">Error loading gallery: ${err.message}</td></tr>`;
+    if (albumsGrid) albumsGrid.innerHTML = `<p style="color:#ff8b8b;grid-column:1/-1;text-align:center;padding:24px">Error loading albums: ${escapeHtml(err.message)}</p>`;
+    if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="color:var(--muted);text-align:center">Error loading gallery: ${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+function renderAlbumsGrid() {
+  const grid = document.getElementById('albumsGrid');
+  if (!grid) return;
+  const catFilter = (document.getElementById('albumCategoryFilter') || {}).value || 'all';
+  const stFilter = (document.getElementById('albumStatusFilter') || {}).value || 'all';
+
+  const filtered = (albumsList || []).filter(a => {
+    const matchCat = catFilter === 'all' || a.category === catFilter;
+    const matchSt = stFilter === 'all' || a.status === stFilter;
+    return matchCat && matchSt;
+  });
+
+  grid.innerHTML = '';
+  if (filtered.length === 0) {
+    grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:38px 20px;color:var(--muted);border:1px dashed var(--border);border-radius:12px">
+      ${albumsList.length === 0 ? 'No albums created yet. Click <strong>+ Create Album</strong> to start your first album.' : 'No albums match the selected filter.'}
+    </div>`;
+    return;
+  }
+
+  const canEdit = canDo('gallery.write') || canDo('gallery.draft');
+  const canDel = canDo('gallery.delete');
+  filtered.forEach(a => {
+    const count = Number(a.photo_count || 0);
+    const badgeCls = a.status === 'Published' ? 'badge-active' : (a.status === 'Draft' ? 'badge-pending' : 'badge-historical');
+    const coverHtml = a.cover_photo
+      ? `<img src="${escapeHtml(a.cover_photo)}" alt="${escapeHtml(a.title)}" loading="lazy" onerror="this.style.display='none'">`
+      : `<div class="album-cover-empty"><div style="font-size:32px;margin-bottom:4px">📁</div>No cover photo yet</div>`;
+
+    const card = document.createElement('div');
+    card.className = 'album-card';
+    card.innerHTML = `
+      <div class="album-cover-wrap" onclick="openAlbumDetail(${a.id})">
+        ${coverHtml}
+        <span class="badge ${badgeCls} album-status-pill">${escapeHtml(a.status)}</span>
+        <span class="album-count-pill">📷 ${count} ${count === 1 ? 'photo' : 'photos'}</span>
+      </div>
+      <div class="album-card-body">
+        <div class="album-card-title" onclick="openAlbumDetail(${a.id})">${escapeHtml(a.title)}</div>
+        <div class="album-card-desc">${escapeHtml(a.description || 'No description added yet.')}</div>
+        <div class="album-card-meta">
+          <span>🏷️ ${escapeHtml(a.category)}</span>
+          ${a.event_date ? `<span>📅 ${escapeHtml(a.event_date)}</span>` : ''}
+        </div>
+      </div>
+      <div class="album-card-actions">
+        <button type="button" class="btn-act" style="color:var(--teal);border-color:rgba(121,224,220,.4)" onclick="openAlbumDetail(${a.id})">Open &amp; Manage</button>
+        ${canEdit ? `<button type="button" class="btn-act" onclick="openEditAlbumModal(${a.id})">Edit</button>` : ''}
+        ${a.status === 'Published' ? `<a href="gallery.html?album=${a.id}" target="_blank" rel="noopener noreferrer" class="btn-act">Public ↗</a>` : ''}
+        ${canDel ? `<button type="button" class="btn-act btn-act-danger" onclick="deleteAlbumItem(${a.id})">Delete</button>` : ''}
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+async function openAlbumDetail(albumId, silentRefresh = false) {
+  try {
+    const res = await ClubAPI.getGalleryAlbum(albumId, true);
+    if (!res || !res.album) return;
+    activeAlbumId = res.album.id;
+    activeAlbumData = res.album;
+    activeAlbumPhotos = Array.isArray(res.photos) ? res.photos : [];
+    if (!silentRefresh) {
+      const addPanel = document.getElementById('albumAddPhotosPanel');
+      if (addPanel) addPanel.classList.add('hidden');
+      if (adUploader && !adUploader.isRunning()) adUploader.clear();
+    }
+    if (adUploader) {
+      adUploader.setContext({
+        album_id: activeAlbumData.id,
+        category: activeAlbumData.category,
+        event_date: activeAlbumData.event_date || ''
+      });
+    }
+    renderAlbumDetail();
+    setGalleryViewMode('detail');
+  } catch (err) {
+    if (!silentRefresh) alert('Unable to open album: ' + err.message);
+  }
+}
+
+function renderAlbumDetail() {
+  if (!activeAlbumData) return;
+  const a = activeAlbumData;
+  const badgeCls = a.status === 'Published' ? 'badge-active' : (a.status === 'Draft' ? 'badge-pending' : 'badge-historical');
+  const stWrap = document.getElementById('adStatusBadgeWrap');
+  if (stWrap) stWrap.innerHTML = `<span class="badge ${badgeCls}">${escapeHtml(a.status)}</span>`;
+  document.getElementById('adTitle').textContent = a.title;
+  document.getElementById('adDesc').textContent = a.description || 'No description provided for this album yet. Click "Edit Album" to add one.';
+  const count = activeAlbumPhotos.length;
+  document.getElementById('adMeta').innerHTML = `
+    <span>🏷️ ${escapeHtml(a.category)}</span>
+    ${a.event_date ? `<span>📅 ${escapeHtml(a.event_date)}</span>` : ''}
+    <span>📷 ${count} ${count === 1 ? 'photograph' : 'photographs'}</span>
+  `;
+
+  const viewPub = document.getElementById('adViewPublicBtn');
+  if (viewPub) {
+    viewPub.href = `gallery.html?album=${a.id}`;
+    viewPub.classList.toggle('hidden', a.status !== 'Published');
+  }
+  const togBtn = document.getElementById('adToggleStatusBtn');
+  if (togBtn) {
+    togBtn.classList.toggle('hidden', !canDo('gallery.publish'));
+    togBtn.textContent = a.status === 'Published' ? 'Move to Draft' : 'Publish Album';
+  }
+  const canEdit = canDo('gallery.write') || canDo('gallery.draft');
+  const canDel = canDo('gallery.delete');
+  const addBtn = document.getElementById('adAddPhotosBtn');
+  if (addBtn) addBtn.classList.toggle('hidden', !canEdit);
+  const editBtn = document.getElementById('adEditAlbumBtn');
+  if (editBtn) editBtn.classList.toggle('hidden', !canEdit);
+  const delBtn = document.getElementById('adDeleteAlbumBtn');
+  if (delBtn) delBtn.classList.toggle('hidden', !canDel);
+
+  const grid = document.getElementById('albumDetailPhotoGrid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  if (activeAlbumPhotos.length === 0) {
+    grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:42px 20px;color:var(--muted);border:1px dashed var(--border);border-radius:12px">
+      No photographs in this album yet. Click <strong>+ Add More Photos</strong> above to upload 60, 70, 100+ photos at once.
+    </div>`;
+    return;
+  }
+  activeAlbumPhotos.forEach(p => {
+    const isCover = a.cover_photo && a.cover_photo === p.photo_url;
+    const tile = document.createElement('div');
+    tile.className = 'album-photo-tile';
+    tile.innerHTML = `
+      <img src="${escapeHtml(p.photo_url)}" alt="${escapeHtml(p.title || a.title)}" loading="lazy" onerror="this.src='assets/gallery/durga_puja.jpg'">
+      ${isCover ? `<span class="tile-cover-tag">★ Cover</span>` : ''}
+      ${p.status !== 'Published' ? `<span class="tile-cover-tag" style="left:auto;right:6px;background:#f39c12">${escapeHtml(p.status)}</span>` : ''}
+      <div class="tile-actions">
+        ${canEdit && !isCover ? `<button type="button" onclick="setPhotoAsAlbumCover(${a.id}, '${escapeHtml(p.photo_url).replace(/'/g, "\\'")}')">Set Cover</button>` : ''}
+        ${canEdit ? `<button type="button" onclick="openEditPhotoModal('${p.id}')">Edit</button>` : ''}
+        ${canDel ? `<button type="button" class="danger" onclick="deleteGalleryPhoto('${p.id}')">Delete</button>` : ''}
+      </div>
+    `;
+    grid.appendChild(tile);
+  });
+}
+
+async function setPhotoAsAlbumCover(albumId, photoUrl) {
+  try {
+    await ClubAPI.updateGalleryAlbum(albumId, { cover_photo: photoUrl });
+    await loadGallery();
+  } catch (err) {
+    alert('Unable to set cover photo: ' + err.message);
+  }
+}
+
+function openCreateAlbumModal() {
+  lastCreatedAlbumId = null;
+  document.getElementById('editAlbumId').value = '';
+  document.getElementById('galleryAlbumModalTitle').textContent = 'Create Gallery Album';
+  document.getElementById('gaSubmitBtn').textContent = 'Create Album ↗';
+  document.getElementById('galleryAlbumForm').reset();
+  const statusSel = document.getElementById('gaStatus');
+  if (statusSel) {
+    if (!canDo('gallery.publish')) {
+      statusSel.value = 'Draft';
+      statusSel.disabled = true;
+    } else {
+      statusSel.value = 'Published';
+      statusSel.disabled = false;
+    }
+  }
+  const bulkSec = document.getElementById('gaBulkUploadSection');
+  if (bulkSec) bulkSec.classList.remove('hidden');
+  document.getElementById('gaRetryFailedBtn').classList.add('hidden');
+  document.getElementById('gaOpenCreatedAlbumBtn').classList.add('hidden');
+  document.getElementById('gaSubmitBtn').disabled = false;
+  document.getElementById('gaSubmitBtn').classList.remove('hidden');
+  if (gaUploader) gaUploader.clear();
+  document.getElementById('galleryAlbumModal').classList.add('open');
+}
+
+function openEditAlbumModal(albumId) {
+  const a = albumsList.find(x => x.id === albumId) || (activeAlbumData && activeAlbumData.id === albumId ? activeAlbumData : null);
+  if (!a) return;
+  document.getElementById('editAlbumId').value = a.id;
+  document.getElementById('galleryAlbumModalTitle').textContent = 'Edit Gallery Album';
+  document.getElementById('gaSubmitBtn').textContent = 'Save Album Changes';
+  document.getElementById('gaSubmitBtn').disabled = false;
+  document.getElementById('gaSubmitBtn').classList.remove('hidden');
+  document.getElementById('gaTitle').value = a.title || '';
+  document.getElementById('gaCategory').value = a.category || 'Durga Puja';
+  document.getElementById('gaDate').value = a.event_date || '';
+  document.getElementById('gaDesc').value = a.description || '';
+  const statusSel = document.getElementById('gaStatus');
+  if (statusSel) {
+    statusSel.value = a.status || 'Published';
+    statusSel.disabled = !canDo('gallery.publish');
+  }
+  const bulkSec = document.getElementById('gaBulkUploadSection');
+  if (bulkSec) bulkSec.classList.add('hidden');
+  document.getElementById('gaProgressWrap').style.display = 'none';
+  document.getElementById('gaSummary').style.display = 'none';
+  document.getElementById('gaRetryFailedBtn').classList.add('hidden');
+  document.getElementById('gaOpenCreatedAlbumBtn').classList.add('hidden');
+  document.getElementById('galleryAlbumModal').classList.add('open');
+}
+
+async function toggleAlbumStatus(albumId) {
+  const a = albumsList.find(x => x.id === albumId) || activeAlbumData;
+  if (!a) return;
+  const nextStatus = a.status === 'Published' ? 'Draft' : 'Published';
+  try {
+    await ClubAPI.updateGalleryAlbum(albumId, { status: nextStatus });
+    await loadGallery();
+    loadAuditLogs();
+  } catch (err) {
+    alert('Error updating album status: ' + err.message);
+  }
+}
+
+async function deleteAlbumItem(albumId) {
+  const a = albumsList.find(x => x.id === albumId) || (activeAlbumData && activeAlbumData.id === albumId ? activeAlbumData : null);
+  const count = a ? Number(a.photo_count || 0) : 0;
+  if (!confirm(`Delete album "${a ? a.title : '#' + albumId}"${count > 0 ? ` and all ${count} photo(s) inside it` : ''}?\nThis cannot be undone.`)) return;
+  try {
+    await ClubAPI.deleteGalleryAlbum(albumId);
+    if (activeAlbumId === albumId) {
+      activeAlbumId = null;
+      activeAlbumData = null;
+      activeAlbumPhotos = [];
+      setGalleryViewMode('albums');
+    }
+    await loadGallery();
+    refreshDashboardStats();
+    loadAuditLogs();
+  } catch (err) {
+    alert('Error deleting album: ' + err.message);
   }
 }
 
 function renderGalleryTable() {
   const tbody = document.getElementById("photosTableBody");
+  if (!tbody) return;
   const filterEl = document.getElementById("galleryCategoryFilter");
   const selectedCat = filterEl ? filterEl.value : 'all';
   const filtered = (galleryList || []).filter(p => {
@@ -3631,14 +4668,17 @@ function renderGalleryTable() {
     return;
   }
   filtered.forEach(p => {
+    const albumCell = p.album_id
+      ? `<button type="button" class="btn-act" style="font-size:11px;padding:2px 7px;color:var(--teal)" onclick="openAlbumDetail(${p.album_id})">${escapeHtml(p.album_title || 'Album #' + p.album_id)}</button>`
+      : `<span style="color:var(--muted);font-size:11.5px">Standalone</span>`;
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td><img src="${escapeHtml(p.photo_url)}" alt="${escapeHtml(p.title || 'Gallery photo')}" loading="lazy" style="width:50px;height:40px;object-fit:cover;border-radius:4px" onerror="this.src='assets/gallery/durga_puja.jpg'"></td>
-      <td><strong>${p.title || 'Untitled'}</strong></td>
-      <td><span class="badge badge-active">${p.category}</span></td>
-      <td>${p.caption || ''}</td>
-      <td>${p.event_date || 'N/A'}</td>
-      <td>${p.status}</td>
+      <td><strong>${escapeHtml(p.title || 'Untitled')}</strong></td>
+      <td>${albumCell}</td>
+      <td><span class="badge badge-active">${escapeHtml(p.category)}</span></td>
+      <td>${escapeHtml(p.event_date || 'N/A')}</td>
+      <td>${escapeHtml(p.status)}</td>
       <td>
         <div class="action-btns">
           <button type="button" class="btn-act" onclick="openEditPhotoModal('${p.id}')">Edit</button>
@@ -3756,6 +4796,78 @@ async function loadWebsiteSettings() {
     }
   } catch (err) {
     console.warn("Website settings load error:", err);
+  }
+}
+
+// 10b. Club Information & Contact Settings Loader & Preview
+const CLUB_INFO_FIELD_MAP = {
+  club_address: 'ciFullAddress',
+  club_town: 'ciTown',
+  club_district: 'ciDistrict',
+  club_state: 'ciState',
+  club_pin_code: 'ciPinCode',
+  google_maps_url: 'ciMapsUrl',
+  club_phone: 'ciPhone',
+  club_whatsapp: 'ciWhatsapp',
+  club_email: 'ciEmail',
+  club_alt_phone: 'ciAltPhone'
+};
+
+function renderClubInfoPreview(data) {
+  const box = document.getElementById("clubInfoLivePreview");
+  if (!box) return;
+  const addr = (data.club_address || "").trim();
+  const addrLow = addr.toLowerCase();
+  const parts = [];
+  if (addr) parts.push(addr);
+  if (data.club_town && !addrLow.includes(data.club_town.toLowerCase())) parts.push(data.club_town);
+  if (data.club_district && !addrLow.includes(data.club_district.toLowerCase())) parts.push(data.club_district);
+  if (data.club_state && !addrLow.includes(data.club_state.toLowerCase())) parts.push(data.club_state);
+  if (data.club_pin_code && !addrLow.includes(data.club_pin_code)) parts.push(`PIN - ${data.club_pin_code}`);
+  const fullAddr = parts.join(", ");
+
+  const rows = [`<div style="font:700 15px 'Cinzel',serif;color:var(--gold);margin-bottom:6px">SUBHAS SANGHA CLUB</div>`];
+  if (fullAddr) rows.push(`<div>📍 <strong>Location:</strong> ${escapeHtml(fullAddr)}</div>`);
+  if (data.club_phone) rows.push(`<div>📞 <strong>Official Phone:</strong> <span style="color:var(--teal)">${escapeHtml(data.club_phone)}</span></div>`);
+  if (data.club_alt_phone) rows.push(`<div>☎️ <strong>Additional Phone:</strong> <span style="color:var(--teal)">${escapeHtml(data.club_alt_phone)}</span></div>`);
+  if (data.club_whatsapp) rows.push(`<div>💬 <strong>WhatsApp:</strong> <span style="color:#2ecc71">${escapeHtml(data.club_whatsapp)}</span></div>`);
+  if (data.club_email) rows.push(`<div>✉️ <strong>Email:</strong> <span style="color:var(--teal)">${escapeHtml(data.club_email)}</span></div>`);
+  if (data.google_maps_url) rows.push(`<div style="margin-top:6px"><span style="display:inline-block;padding:4px 10px;border-radius:6px;border:1px solid var(--gold);color:var(--gold);font-size:11.5px">View Location on Google Maps ↗</span></div>`);
+  if (rows.length === 1) rows.push(`<div style="color:var(--muted)">No location or contact details entered yet.</div>`);
+  box.innerHTML = rows.join("");
+
+  const mapsLink = document.getElementById("ciMapsPreviewLink");
+  if (mapsLink) {
+    if (data.google_maps_url && /^https?:\/\//i.test(data.google_maps_url)) {
+      mapsLink.href = data.google_maps_url;
+      mapsLink.classList.remove("hidden");
+    } else {
+      mapsLink.classList.add("hidden");
+    }
+  }
+}
+
+function getClubInfoFormValues() {
+  const out = {};
+  for (const [key, id] of Object.entries(CLUB_INFO_FIELD_MAP)) {
+    const el = document.getElementById(id);
+    out[key] = el ? el.value.trim() : "";
+  }
+  return out;
+}
+
+async function loadClubInfoAdmin() {
+  try {
+    const info = await ClubAPI.getClubInfo();
+    for (const [key, id] of Object.entries(CLUB_INFO_FIELD_MAP)) {
+      const el = document.getElementById(id);
+      if (el) el.value = info[key] || "";
+    }
+    const updEl = document.getElementById("ciLastUpdatedLabel");
+    if (updEl) updEl.textContent = info.updated_at ? `Last saved: ${info.updated_at}` : "";
+    renderClubInfoPreview(info);
+  } catch (err) {
+    console.warn("Club info load error:", err);
   }
 }
 
@@ -5502,6 +6614,9 @@ function switchSection(secId) {
   if (secId === 'sec-payment-settings' && canDo('payment_settings.manage')) {
     loadPaymentSettingsAdmin();
   }
+  if (secId === 'sec-club-info' && canDo('club_info.manage')) {
+    loadClubInfoAdmin();
+  }
 }
 
 // ============================================================================
@@ -5707,70 +6822,246 @@ function setupModals() {
     }
   });
 
-  // 7. Gallery Upload Form
+  // 7. Gallery Upload Form (supports Target Album + concurrent bulk upload of 60–100+ photos)
   document.getElementById("openUploadPhotosModalBtn").addEventListener("click", openUploadPhotosModal);
+  const gUploadAlbumSel = document.getElementById("gUploadAlbum");
+  if (gUploadAlbumSel) {
+    gUploadAlbumSel.addEventListener("change", () => {
+      const alb = albumsList.find(a => String(a.id) === String(gUploadAlbumSel.value));
+      if (alb && alb.category) document.getElementById("gUploadCat").value = alb.category;
+    });
+  }
   document.getElementById("galleryUploadForm").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const albumId = document.getElementById("gUploadAlbum").value;
     const category = document.getElementById("gUploadCat").value;
     const title = document.getElementById("gUploadTitle").value.trim();
     const caption = document.getElementById("gUploadCaption").value.trim();
-    const files = document.getElementById("gUploadFiles").files;
+    const files = Array.from(document.getElementById("gUploadFiles").files || []);
     const url = document.getElementById("gUploadUrl").value.trim();
+    const btn = document.getElementById("gUploadSubmitBtn");
+    const progWrap = document.getElementById("gUploadProgressWrap");
+    const progLabel = document.getElementById("gUploadProgressLabel");
+    const progPct = document.getElementById("gUploadProgressPct");
+    const progFill = document.getElementById("gUploadProgressFill");
 
-    const formData = new FormData();
-    formData.append("category", category);
-    if (title) formData.append("title", title);
-    if (caption) formData.append("caption", caption);
-
-    if (files.length > 0) {
-      for (let i = 0; i < files.length; i++) {
-        formData.append("photos", files[i]);
-      }
-    } else if (url) {
-      formData.append("photo_url", url);
-    } else {
-      alert("Please select an image file or enter an image URL.");
+    if (files.length === 0 && !url) {
+      alert("Please select image files (JPG, JPEG, PNG, WEBP) or enter an image URL.");
       return;
     }
 
+    btn.disabled = true;
     try {
-      await ClubAPI.uploadGalleryPhotos(formData);
-      alert("Photographs uploaded successfully.");
+      if (files.length > 0) {
+        let uploaded = 0, skipped = 0, failed = 0;
+        let idx = 0;
+        progWrap.style.display = "block";
+        progFill.style.width = "0%";
+        progLabel.textContent = `Uploading 0 of ${files.length}...`;
+        progPct.textContent = "0%";
+
+        async function uploadWorker() {
+          while (idx < files.length) {
+            const f = files[idx++];
+            const fd = new FormData();
+            if (albumId) fd.append("album_id", albumId);
+            fd.append("category", category);
+            if (title) fd.append("title", title);
+            if (caption) fd.append("caption", caption);
+            fd.append("photos", f);
+            try {
+              const r = await ClubAPI.uploadGalleryPhotoWithProgress(fd);
+              if (r && r.skipped > 0 && !r.count) skipped++;
+              else uploaded++;
+            } catch (_) {
+              failed++;
+            }
+            const done = uploaded + skipped + failed;
+            const pct = Math.round((done / files.length) * 100);
+            progFill.style.width = `${pct}%`;
+            progPct.textContent = `${pct}%`;
+            progLabel.textContent = `Processed ${done} of ${files.length} (${uploaded} uploaded, ${skipped} duplicate, ${failed} failed)`;
+          }
+        }
+        await Promise.all(Array.from({ length: Math.min(3, files.length) }, uploadWorker));
+        alert(`Upload complete: ${uploaded} uploaded, ${skipped} duplicate skipped, ${failed} failed.`);
+      } else {
+        const fd = new FormData();
+        if (albumId) fd.append("album_id", albumId);
+        fd.append("category", category);
+        if (title) fd.append("title", title);
+        if (caption) fd.append("caption", caption);
+        fd.append("photo_url", url);
+        const r = await ClubAPI.uploadGalleryPhotos(fd);
+        alert(r.message || "Photograph added successfully.");
+      }
+
       document.getElementById("galleryUploadModal").classList.remove("open");
-      loadGallery();
+      await loadGallery();
+      if (albumId) {
+        await openAlbumDetail(Number(albumId));
+      }
       refreshDashboardStats();
+      loadAuditLogs();
     } catch (err) {
       alert("Upload failed: " + err.message);
+    } finally {
+      btn.disabled = false;
+      progWrap.style.display = "none";
     }
   });
 
-  // 7b. Gallery Album Create Form
-  const addAlbumBtn = document.getElementById("openAddAlbumModalBtn");
-  if (addAlbumBtn) {
-    addAlbumBtn.addEventListener("click", () => {
-      document.getElementById("galleryAlbumForm").reset();
-      document.getElementById("galleryAlbumModal").classList.add("open");
+  // 7b. Existing Gallery Albums Tabs, Detail View & Bulk Uploaders
+  gaUploader = createBulkPhotoUploader({
+    dropzoneId: 'gaDropzone',
+    fileInputId: 'gaPhotoFiles',
+    queueListId: 'gaQueueList',
+    queueMetaId: 'gaQueueMeta',
+    queueCountId: 'gaQueueCount',
+    clearBtnId: 'gaClearQueueBtn',
+    progressWrapId: 'gaProgressWrap',
+    progressLabelId: 'gaProgressLabel',
+    progressPctId: 'gaProgressPct',
+    progressFillId: 'gaProgressFill',
+    summaryId: 'gaSummary',
+    retryBtnId: 'gaRetryFailedBtn',
+    concurrencyId: 'gaConcurrency',
+    onComplete: async () => {
+      await loadGallery();
+      refreshDashboardStats();
+      loadAuditLogs();
+    }
+  });
+  adUploader = createBulkPhotoUploader({
+    dropzoneId: 'adDropzone',
+    fileInputId: 'adPhotoFiles',
+    queueListId: 'adQueueList',
+    queueMetaId: 'adQueueMeta',
+    queueCountId: 'adQueueCount',
+    clearBtnId: 'adClearQueueBtn',
+    progressWrapId: 'adProgressWrap',
+    progressLabelId: 'adProgressLabel',
+    progressPctId: 'adProgressPct',
+    progressFillId: 'adProgressFill',
+    summaryId: 'adSummary',
+    retryBtnId: 'adRetryFailedBtn',
+    concurrencyId: 'adConcurrency',
+    onComplete: async () => {
+      await loadGallery();
+      refreshDashboardStats();
+      loadAuditLogs();
+    }
+  });
+
+  const tabAlbumsBtn = document.getElementById("galleryTabAlbums");
+  const tabPhotosBtn = document.getElementById("galleryTabPhotos");
+  if (tabAlbumsBtn) tabAlbumsBtn.addEventListener("click", () => setGalleryViewMode('albums'));
+  if (tabPhotosBtn) tabPhotosBtn.addEventListener("click", () => setGalleryViewMode('photos'));
+  const albCatFilter = document.getElementById("albumCategoryFilter");
+  const albStFilter = document.getElementById("albumStatusFilter");
+  if (albCatFilter) albCatFilter.addEventListener("change", renderAlbumsGrid);
+  if (albStFilter) albStFilter.addEventListener("change", renderAlbumsGrid);
+
+  const backToAlbBtn = document.getElementById("backToAlbumsListBtn");
+  if (backToAlbBtn) backToAlbBtn.addEventListener("click", () => { activeAlbumId = null; setGalleryViewMode('albums'); loadGallery(); });
+  const adAddBtn = document.getElementById("adAddPhotosBtn");
+  if (adAddBtn) adAddBtn.addEventListener("click", () => document.getElementById("albumAddPhotosPanel").classList.toggle("hidden"));
+  const adCloseAdd = document.getElementById("adCloseAddPanelBtn");
+  if (adCloseAdd) adCloseAdd.addEventListener("click", () => document.getElementById("albumAddPhotosPanel").classList.add("hidden"));
+  const adStartBtn = document.getElementById("adStartUploadBtn");
+  if (adStartBtn) {
+    adStartBtn.addEventListener("click", async () => {
+      if (!activeAlbumData) return;
+      if (adUploader.getQueuedCount() === 0) {
+        alert("Please select one or more JPG, JPEG, PNG, or WEBP photos first.");
+        return;
+      }
+      adStartBtn.disabled = true;
+      try {
+        await adUploader.start({
+          album_id: activeAlbumData.id,
+          category: activeAlbumData.category,
+          event_date: activeAlbumData.event_date || ''
+        });
+      } finally {
+        adStartBtn.disabled = false;
+      }
     });
   }
+  const adEditBtn = document.getElementById("adEditAlbumBtn");
+  if (adEditBtn) adEditBtn.addEventListener("click", () => { if (activeAlbumId) openEditAlbumModal(activeAlbumId); });
+  const adToggleBtn = document.getElementById("adToggleStatusBtn");
+  if (adToggleBtn) adToggleBtn.addEventListener("click", () => { if (activeAlbumId) toggleAlbumStatus(activeAlbumId); });
+  const adDeleteBtn = document.getElementById("adDeleteAlbumBtn");
+  if (adDeleteBtn) adDeleteBtn.addEventListener("click", () => { if (activeAlbumId) deleteAlbumItem(activeAlbumId); });
+
+  const addAlbumBtn = document.getElementById("openAddAlbumModalBtn");
+  if (addAlbumBtn) addAlbumBtn.addEventListener("click", openCreateAlbumModal);
+  const gaOpenBtn = document.getElementById("gaOpenCreatedAlbumBtn");
+  if (gaOpenBtn) {
+    gaOpenBtn.addEventListener("click", async () => {
+      document.getElementById("galleryAlbumModal").classList.remove("open");
+      if (lastCreatedAlbumId) await openAlbumDetail(lastCreatedAlbumId);
+    });
+  }
+
   const albumForm = document.getElementById("galleryAlbumForm");
   if (albumForm) {
     albumForm.addEventListener("submit", async (e) => {
       e.preventDefault();
+      const editId = document.getElementById("editAlbumId").value;
+      const statusSel = document.getElementById("gaStatus");
       const payload = {
         title: document.getElementById("gaTitle").value.trim(),
         category: document.getElementById("gaCategory").value,
         event_date: document.getElementById("gaDate").value.trim(),
         description: document.getElementById("gaDesc").value.trim(),
-        status: 'Published'
+        status: statusSel ? statusSel.value : 'Published'
       };
+      const submitBtn = document.getElementById("gaSubmitBtn");
+      const retryBtn = document.getElementById("gaRetryFailedBtn");
+      const openBtn = document.getElementById("gaOpenCreatedAlbumBtn");
+      submitBtn.disabled = true;
+
       try {
-        await ClubAPI.createGalleryAlbum(payload);
-        alert(`Gallery album "${payload.title}" created successfully.`);
-        document.getElementById("galleryAlbumModal").classList.remove("open");
-        loadGallery();
+        if (editId) {
+          await ClubAPI.updateGalleryAlbum(editId, payload);
+          document.getElementById("galleryAlbumModal").classList.remove("open");
+          await loadGallery();
+          loadAuditLogs();
+          return;
+        }
+
+        // CREATE MODE: Create album first so it immediately exists in DB & Albums list
+        const created = await ClubAPI.createGalleryAlbum(payload);
+        lastCreatedAlbumId = created.id;
+        await loadGallery();
         loadAuditLogs();
+
+        if (gaUploader && gaUploader.getQueuedCount() > 0) {
+          submitBtn.classList.add("hidden");
+          const result = await gaUploader.start({
+            album_id: created.id,
+            category: payload.category,
+            event_date: payload.event_date
+          });
+          openBtn.classList.remove("hidden");
+          if (result.failed > 0) {
+            retryBtn.classList.remove("hidden");
+          } else {
+            // Clean success: automatically show the newly created album with all uploaded photos!
+            setTimeout(async () => {
+              document.getElementById("galleryAlbumModal").classList.remove("open");
+              await openAlbumDetail(created.id);
+            }, 600);
+          }
+        } else {
+          document.getElementById("galleryAlbumModal").classList.remove("open");
+          await openAlbumDetail(created.id);
+        }
       } catch (err) {
-        alert("Album creation failed: " + err.message);
+        alert("Album operation failed: " + err.message);
+        submitBtn.disabled = false;
       }
     });
   }
@@ -5911,6 +7202,105 @@ function setupModals() {
       alert("Failed: " + err.message);
     }
   });
+
+  // 11b. Club Information & Contact Settings Form (live preview + validate + save + field remove)
+  const ciForm = document.getElementById("clubInfoSettingsForm");
+  if (ciForm) {
+    Object.values(CLUB_INFO_FIELD_MAP).forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("input", () => renderClubInfoPreview(getClubInfoFormValues()));
+    });
+
+    ciForm.querySelectorAll("[data-clear-ci]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const key = btn.dataset.clearCi;
+        const inputEl = document.getElementById(CLUB_INFO_FIELD_MAP[key]);
+        if (!inputEl || !inputEl.value.trim()) {
+          if (inputEl) inputEl.value = "";
+          renderClubInfoPreview(getClubInfoFormValues());
+          return;
+        }
+        if (!confirm("Remove this saved field and hide it from the Home Page?")) return;
+        const fb = document.getElementById("clubInfoFeedback");
+        try {
+          const res = await ClubAPI.clearClubInfoField(key);
+          inputEl.value = "";
+          renderClubInfoPreview(res.club_info || getClubInfoFormValues());
+          if (fb) {
+            fb.style.display = "block";
+            fb.style.background = "rgba(46,204,113,.12)";
+            fb.style.border = "1px solid rgba(46,204,113,.4)";
+            fb.style.color = "#2ecc71";
+            fb.textContent = "✓ Field removed and synced live to the Home Page.";
+          }
+          loadAuditLogs();
+          loadWebsiteSettings();
+        } catch (err) {
+          if (fb) {
+            fb.style.display = "block";
+            fb.style.background = "rgba(231,76,60,.12)";
+            fb.style.border = "1px solid rgba(231,76,60,.4)";
+            fb.style.color = "#ff8585";
+            fb.textContent = "✕ " + err.message;
+          }
+        }
+      });
+    });
+
+    const reloadCiBtn = document.getElementById("reloadClubInfoBtn");
+    if (reloadCiBtn) reloadCiBtn.addEventListener("click", loadClubInfoAdmin);
+
+    ciForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("saveClubInfoBtn");
+      const fb = document.getElementById("clubInfoFeedback");
+      const payload = getClubInfoFormValues();
+
+      if (payload.club_pin_code && !/^\d{6}$/.test(payload.club_pin_code)) {
+        fb.style.display = "block";
+        fb.style.background = "rgba(231,76,60,.12)";
+        fb.style.border = "1px solid rgba(231,76,60,.4)";
+        fb.style.color = "#ff8585";
+        fb.textContent = "✕ PIN Code must be exactly 6 digits.";
+        return;
+      }
+      if (payload.google_maps_url && !/^https?:\/\//i.test(payload.google_maps_url)) {
+        fb.style.display = "block";
+        fb.style.background = "rgba(231,76,60,.12)";
+        fb.style.border = "1px solid rgba(231,76,60,.4)";
+        fb.style.color = "#ff8585";
+        fb.textContent = "✕ Google Maps URL must start with https:// or http://.";
+        return;
+      }
+
+      if (btn) { btn.disabled = true; btn.textContent = "Saving & syncing..."; }
+      try {
+        const res = await ClubAPI.updateClubInfo(payload);
+        renderClubInfoPreview(res.club_info || payload);
+        const updEl = document.getElementById("ciLastUpdatedLabel");
+        if (updEl && res.club_info && res.club_info.updated_at) updEl.textContent = `Last saved: ${res.club_info.updated_at}`;
+        if (fb) {
+          fb.style.display = "block";
+          fb.style.background = "rgba(46,204,113,.12)";
+          fb.style.border = "1px solid rgba(46,204,113,.4)";
+          fb.style.color = "#2ecc71";
+          fb.textContent = "✓ " + (res.message || "Club information saved successfully.");
+        }
+        loadWebsiteSettings();
+        loadAuditLogs();
+      } catch (err) {
+        if (fb) {
+          fb.style.display = "block";
+          fb.style.background = "rgba(231,76,60,.12)";
+          fb.style.border = "1px solid rgba(231,76,60,.4)";
+          fb.style.color = "#ff8585";
+          fb.textContent = "✕ " + err.message;
+        }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "Save Club Information & Contact Settings"; }
+      }
+    });
+  }
 
   // 12. Centralized Club Payment & UPI Settings Form
   const goToPayBtn = document.getElementById("goToPaymentSettingsBtn");
@@ -6082,6 +7472,15 @@ function openAddCampModal() {
 
 function openUploadPhotosModal() {
   document.getElementById("galleryUploadForm").reset();
+  populateAlbumSelects();
+  const sel = document.getElementById("gUploadAlbum");
+  if (sel && activeAlbumId) {
+    sel.value = String(activeAlbumId);
+    const alb = albumsList.find(a => a.id === activeAlbumId);
+    if (alb && alb.category) document.getElementById("gUploadCat").value = alb.category;
+  }
+  const progWrap = document.getElementById("gUploadProgressWrap");
+  if (progWrap) progWrap.style.display = "none";
   document.getElementById("galleryUploadModal").classList.add("open");
 }
 
@@ -6454,7 +7853,7 @@ async function deleteGalleryPhoto(id) {
 }
 
 function openEditPhotoModal(id) {
-  const p = galleryList.find(item => item.id == id);
+  const p = galleryList.find(item => item.id == id) || activeAlbumPhotos.find(item => item.id == id);
   if (!p) return;
   document.getElementById("editPhotoId").value = p.id;
   document.getElementById("peTitle").value = p.title || '';

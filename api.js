@@ -163,6 +163,12 @@
 
         // Fallbacks for well-known endpoints if no cache is present
         if (endpoint.startsWith('/api/website-settings')) return FALLBACK_DATA.website_settings;
+        if (endpoint.startsWith('/api/club-info')) return {
+          club_name: 'SUBHAS SANGHA CLUB',
+          club_address: FALLBACK_DATA.website_settings.club_address || '',
+          club_town: '', club_district: '', club_state: '', club_pin_code: '',
+          google_maps_url: '', club_phone: '', club_whatsapp: '', club_email: '', club_alt_phone: ''
+        };
         if (endpoint.startsWith('/api/committee')) return FALLBACK_DATA.committee;
         if (endpoint.startsWith('/api/notices')) return FALLBACK_DATA.notices;
         if (endpoint.startsWith('/api/gallery/photos')) return FALLBACK_DATA.gallery_photos;
@@ -345,7 +351,8 @@
     getWhatsAppLogs: () => request('/api/whatsapp/logs'),
 
     // 9. Photo Gallery & Albums
-    getGalleryAlbums: () => request('/api/gallery/albums'),
+    getGalleryAlbums: (includeAll = false) => request('/api/gallery/albums' + (includeAll ? '?include_all=1' : '')),
+    getGalleryAlbum: (id, includeAll = false) => request(`/api/gallery/albums/${encodeURIComponent(id)}${includeAll ? '?include_all=1' : ''}`),
     createGalleryAlbum: (data) => request('/api/gallery/albums', { method: 'POST', body: JSON.stringify(data) }),
     updateGalleryAlbum: (id, data) => request(`/api/gallery/albums/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
     deleteGalleryAlbum: (id) => request(`/api/gallery/albums/${id}`, { method: 'DELETE' }),
@@ -354,12 +361,41 @@
       return request(`/api/gallery/photos${query ? '?' + query : ''}`);
     },
     uploadGalleryPhotos: (formData) => request('/api/gallery/photos', { method: 'POST', body: formData }),
+    uploadGalleryPhotoWithProgress: (formData, onProgress) => new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_BASE}/api/gallery/photos`, true);
+      const token = getToken();
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      if (xhr.upload && typeof onProgress === 'function') {
+        xhr.upload.onprogress = (evt) => {
+          if (evt.lengthComputable && evt.total > 0) {
+            onProgress(Math.round((evt.loaded / evt.total) * 100));
+          }
+        };
+      }
+      xhr.onload = () => {
+        let data = null;
+        try { data = JSON.parse(xhr.responseText); } catch (_) {}
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(data || { success: true });
+        } else {
+          reject(new Error((data && data.error) || `Upload failed (HTTP ${xhr.status})`));
+        }
+      };
+      xhr.onerror = () => reject(new Error('Network error while uploading photo. Check connection and retry.'));
+      xhr.ontimeout = () => reject(new Error('Upload timed out. Please retry.'));
+      xhr.timeout = 120000;
+      xhr.send(formData);
+    }),
     updateGalleryPhoto: (id, data) => request(`/api/gallery/photos/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
     deleteGalleryPhoto: (id) => request(`/api/gallery/photos/${id}`, { method: 'DELETE' }),
 
     // 10. Website Content & Branding Settings
     getWebsiteSettings: () => request('/api/website-settings'),
     updateWebsiteSettings: (data) => request('/api/website-settings', { method: 'POST', body: JSON.stringify(data) }),
+    getClubInfo: () => request('/api/club-info'),
+    updateClubInfo: (data) => request('/api/club-info', { method: 'POST', body: JSON.stringify(data) }),
+    clearClubInfoField: (field) => request(`/api/club-info/${encodeURIComponent(field)}`, { method: 'DELETE' }),
     getPaymentSettings: () => request('/api/payment-settings'),
     updatePaymentSettings: (data) => request('/api/payment-settings', { method: 'POST', body: JSON.stringify(data) }),
     uploadFile: (file) => {

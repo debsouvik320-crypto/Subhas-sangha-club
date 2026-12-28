@@ -81,6 +81,22 @@ const upload = multer({
   }
 });
 
+const ALLOWED_GALLERY_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
+const ALLOWED_GALLERY_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+const galleryPhotoUpload = multer({
+  storage: storage,
+  limits: { fileSize: 25 * 1024 * 1024, files: 150 },
+  fileFilter: function (req, file, cb) {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const mime = (file.mimetype || '').toLowerCase();
+    if (ALLOWED_GALLERY_EXTS.has(ext) && ALLOWED_GALLERY_MIMES.has(mime)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Unsupported photo format. Allowed: JPG, JPEG, PNG, and WEBP.'));
+    }
+  }
+});
+
 // Block direct HTTP access to sensitive backend, database, config, and internal files
 const BLOCKED_STATIC_PATTERNS = [
   /^\/\.env/i,
@@ -2693,12 +2709,75 @@ app.get('/api/whatsapp/logs', authenticate, requirePermission('whatsapp.manage')
 // 9. PHOTO GALLERY & ALBUMS (SECTION 10)
 // ============================================================================
 
-app.get('/api/gallery/albums', (req, res) => {
+const ALLOWED_ALBUM_CATEGORIES = new Set([
+  'Durga Puja',
+  'Tree Plantation',
+  'Awareness Programs',
+  'Mega Blood Donation Camp',
+  'Cricket Tournament',
+  'Volunteering & Social Work',
+  'Other Club Events'
+]);
+
+function deriveEventYear(dateStr, titleStr) {
+  const m1 = String(dateStr || '').match(/\b(19|20)\d{2}\b/);
+  if (m1) return parseInt(m1[0], 10);
+  const m2 = String(titleStr || '').match(/\b(19|20)\d{2}\b/);
+  if (m2) return parseInt(m2[0], 10);
+  return null;
+}
+
+function computeFileSha256(filePath) {
   try {
+    const buf = fs.readFileSync(filePath);
+    return crypto.createHash('sha256').update(buf).digest('hex');
+  } catch (_) {
+    return '';
+  }
+}
+
+function removeUploadedFileIfUnused(photoUrl) {
+  if (!photoUrl || typeof photoUrl !== 'string' || !photoUrl.startsWith('/uploads/')) return;
+  try {
+    const refPhoto = db.prepare('SELECT COUNT(*) AS c FROM gallery_photos WHERE photo_url = ?').get(photoUrl).c;
+    const refAlbum = db.prepare('SELECT COUNT(*) AS c FROM gallery_albums WHERE cover_photo = ?').get(photoUrl).c;
+    if (refPhoto === 0 && refAlbum === 0) {
+      const safeName = path.basename(photoUrl);
+      const fullPath = path.join(uploadsDir, safeName);
+      if (fullPath.startsWith(uploadsDir) && fs.existsSync(fullPath)) {
+        fs.unlinkSync(fullPath);
+      }
+    }
+  } catch (_) {}
+}
+
+function safeUnlinkTemp(filePath) {
+  try {
+    if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath);
+  } catch (_) {}
+}
+
+app.get('/api/gallery/albums', optionalAuthenticate, (req, res) => {
+  try {
+    const isAdminGallery = req.user && RBAC.hasAnyPermission(req.user.role, ['gallery.write', 'gallery.draft']);
+    const includeAll = isAdminGallery && req.query.include_all === '1';
+    const whereClause = includeAll ? '' : "WHERE a.status = 'Published'";
+    const photoJoinCond = includeAll
+      ? 'a.id = p.album_id'
+      : "a.id = p.album_id AND p.status = 'Published'";
+
     const albums = db.prepare(`
-      SELECT a.*, COUNT(p.id) as photo_count
+      SELECT a.*,
+             COUNT(p.id) AS photo_count,
+             COALESCE(NULLIF(a.cover_photo, ''), (
+               SELECT gp.photo_url FROM gallery_photos gp
+               WHERE gp.album_id = a.id ${includeAll ? '' : "AND gp.status = 'Published'"}
+               ORDER BY gp.display_order ASC, gp.id ASC
+               LIMIT 1
+             ), '') AS cover_photo
       FROM gallery_albums a
-      LEFT JOIN gallery_photos p ON a.id = p.album_id
+      LEFT JOIN gallery_photos p ON ${photoJoinCond}
+      ${whereClause}
       GROUP BY a.id
       ORDER BY a.display_order ASC, a.id DESC
     `).all();
@@ -2708,25 +2787,79 @@ app.get('/api/gallery/albums', (req, res) => {
   }
 });
 
+app.get('/api/gallery/albums/:id', optionalAuthenticate, (req, res) => {
+  try {
+    const albumId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(albumId)) return res.status(400).json({ error: 'Invalid album ID' });
+
+    const isAdminGallery = req.user && RBAC.hasAnyPermission(req.user.role, ['gallery.write', 'gallery.draft']);
+    const includeAll = isAdminGallery && req.query.include_all === '1';
+
+    const album = db.prepare('SELECT * FROM gallery_albums WHERE id = ?').get(albumId);
+    if (!album) return res.status(404).json({ error: 'Album not found' });
+    if (!includeAll && album.status !== 'Published') {
+      return res.status(404).json({ error: 'Album not found' });
+    }
+
+    const photos = db.prepare(`
+      SELECT * FROM gallery_photos
+      WHERE album_id = ? ${includeAll ? '' : "AND status = 'Published'"}
+      ORDER BY display_order ASC, id ASC
+    `).all(albumId);
+
+    const resolvedCover = album.cover_photo && album.cover_photo.trim()
+      ? album.cover_photo
+      : (photos.length > 0 ? photos[0].photo_url : '');
+
+    res.json({
+      album: {
+        ...album,
+        cover_photo: resolvedCover,
+        photo_count: photos.length
+      },
+      photos
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.post('/api/gallery/albums', authenticate, requirePermission('gallery.write', 'gallery.draft'), (req, res) => {
   try {
-    const { title, category, description, event_date, cover_photo, status } = req.body;
-    if (!title || !category) return res.status(400).json({ error: 'Album title and category are required' });
+    const { title, category, description, event_date, cover_photo, status } = req.body || {};
+    const cleanTitle = String(title || '').trim();
+    if (!cleanTitle || !category) return res.status(400).json({ error: 'Album title and category are required.' });
+    if (!ALLOWED_ALBUM_CATEGORIES.has(category)) {
+      return res.status(400).json({ error: 'Invalid album category selected.' });
+    }
+    const cleanCover = String(cover_photo || '').trim();
+    if (cleanCover && !isSafeUrl(cleanCover)) {
+      return res.status(400).json({ error: 'Invalid cover photo URL.' });
+    }
+
     const canPublish = RBAC.hasPermission(req.user.role, 'gallery.publish');
     if (!canPublish && status && status !== 'Draft') {
       return res.status(403).json({ code: 'PUBLISH_DENIED', error: 'Editors cannot publish albums without authorized approval.' });
     }
-    const finalStatus = canPublish ? (status || 'Published') : 'Draft';
+    const allowedStatus = new Set(['Published', 'Draft', 'Archived']);
+    const requestedStatus = allowedStatus.has(status) ? status : 'Published';
+    const finalStatus = canPublish ? requestedStatus : 'Draft';
 
-    const stmt = db.prepare(`
+    const result = db.prepare(`
       INSERT INTO gallery_albums (title, category, description, event_date, cover_photo, status, display_order)
       VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(display_order), 0) + 1 FROM gallery_albums))
-    `);
+    `).run(cleanTitle, category, String(description || '').trim(), String(event_date || '').trim(), cleanCover, finalStatus);
 
-    const result = stmt.run(title.trim(), category, description || '', event_date || '', cover_photo || '', finalStatus);
-    recordAudit('GALLERY-ALBUM', title.trim(), req.user.email, req.user.role, canPublish ? 'ALBUM_CREATED' : 'CONTENT_DRAFT_SAVED', null, finalStatus, `Created gallery album in ${category}.`);
+    const createdId = Number(result.lastInsertRowid);
+    const createdAlbum = db.prepare('SELECT * FROM gallery_albums WHERE id = ?').get(createdId);
+    recordAudit('GALLERY-ALBUM', cleanTitle, req.user.email, req.user.role, canPublish ? 'ALBUM_CREATED' : 'CONTENT_DRAFT_SAVED', null, finalStatus, `Created gallery album in ${category}.`);
 
-    res.status(201).json({ success: true, id: result.lastInsertRowid, status: finalStatus });
+    res.status(201).json({
+      success: true,
+      id: createdId,
+      status: finalStatus,
+      album: { ...createdAlbum, photo_count: 0 }
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -2734,25 +2867,47 @@ app.post('/api/gallery/albums', authenticate, requirePermission('gallery.write',
 
 app.put('/api/gallery/albums/:id', authenticate, requirePermission('gallery.write', 'gallery.draft'), (req, res) => {
   try {
-    const id = req.params.id;
-    const { title, category, description, event_date, cover_photo, status, display_order } = req.body;
+    const id = parseInt(req.params.id, 10);
+    const existing = db.prepare('SELECT * FROM gallery_albums WHERE id = ?').get(id);
+    if (!existing) return res.status(404).json({ error: 'Album not found.' });
+
+    const { title, category, description, event_date, cover_photo, status, display_order } = req.body || {};
+    if (category !== undefined && !ALLOWED_ALBUM_CATEGORIES.has(category)) {
+      return res.status(400).json({ error: 'Invalid album category.' });
+    }
+    if (cover_photo !== undefined && String(cover_photo).trim() && !isSafeUrl(String(cover_photo).trim())) {
+      return res.status(400).json({ error: 'Invalid cover photo URL.' });
+    }
+    if (status !== undefined && !['Published', 'Draft', 'Archived'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid album status.' });
+    }
     if (!RBAC.hasPermission(req.user.role, 'gallery.publish') && status && status !== 'Draft') {
       return res.status(403).json({ code: 'PUBLISH_DENIED', error: 'Editors cannot publish albums without authorized approval.' });
     }
 
+    const nextTitle = title !== undefined ? (String(title).trim() || existing.title) : existing.title;
+    const nextCat = category !== undefined ? category : existing.category;
+    const nextDesc = description !== undefined ? String(description).trim() : existing.description;
+    const nextDate = event_date !== undefined ? String(event_date).trim() : existing.event_date;
+    const nextCover = cover_photo !== undefined ? String(cover_photo).trim() : existing.cover_photo;
+    const nextStatus = status !== undefined ? status : existing.status;
+    const nextOrder = display_order !== undefined ? Number(display_order) : existing.display_order;
+
     db.prepare(`
       UPDATE gallery_albums SET
-        title = COALESCE(?, title),
-        category = COALESCE(?, category),
-        description = COALESCE(?, description),
-        event_date = COALESCE(?, event_date),
-        cover_photo = COALESCE(?, cover_photo),
-        status = COALESCE(?, status),
-        display_order = COALESCE(?, display_order)
+        title = ?, category = ?, description = ?, event_date = ?, cover_photo = ?, status = ?, display_order = ?
       WHERE id = ?
-    `).run(title || null, category || null, description !== undefined ? description : null, event_date !== undefined ? event_date : null, cover_photo !== undefined ? cover_photo : null, status || null, display_order !== undefined ? display_order : null, id);
+    `).run(nextTitle, nextCat, nextDesc, nextDate, nextCover, nextStatus, nextOrder, id);
 
-    res.json({ success: true, message: 'Album updated' });
+    // Keep photos' category synced if album category changed
+    if (category !== undefined && category !== existing.category) {
+      db.prepare('UPDATE gallery_photos SET category = ? WHERE album_id = ?').run(category, id);
+    }
+
+    const updated = db.prepare('SELECT a.*, (SELECT COUNT(*) FROM gallery_photos p WHERE p.album_id = a.id) AS photo_count FROM gallery_albums a WHERE a.id = ?').get(id);
+    recordAudit('GALLERY-ALBUM', nextTitle, req.user.email, req.user.role, 'ALBUM_UPDATED', existing.status, nextStatus, `Updated gallery album #${id}.`);
+
+    res.json({ success: true, message: 'Album updated', album: updated });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -2760,32 +2915,59 @@ app.put('/api/gallery/albums/:id', authenticate, requirePermission('gallery.writ
 
 app.delete('/api/gallery/albums/:id', authenticate, requirePermission('gallery.delete'), (req, res) => {
   try {
-    const id = req.params.id;
-    db.prepare('DELETE FROM gallery_photos WHERE album_id = ?').run(id);
-    db.prepare('DELETE FROM gallery_albums WHERE id = ?').run(id);
-    recordAudit('GALLERY-ALBUM', `Album #${id}`, req.user.email, req.user.role, 'ALBUM_DELETED', null, 'Deleted', 'Deleted album and its photos.');
-    res.json({ success: true, message: 'Album deleted' });
+    const id = parseInt(req.params.id, 10);
+    const existing = db.prepare('SELECT * FROM gallery_albums WHERE id = ?').get(id);
+    if (!existing) return res.status(404).json({ error: 'Album not found.' });
+
+    const photosToClean = db.prepare('SELECT photo_url FROM gallery_photos WHERE album_id = ?').all(id);
+    const coverToClean = existing.cover_photo;
+
+    db.exec('BEGIN IMMEDIATE TRANSACTION');
+    try {
+      db.prepare('DELETE FROM gallery_photos WHERE album_id = ?').run(id);
+      db.prepare('DELETE FROM gallery_albums WHERE id = ?').run(id);
+      db.exec('COMMIT');
+    } catch (txErr) {
+      try { db.exec('ROLLBACK'); } catch (_) {}
+      throw txErr;
+    }
+
+    for (const p of photosToClean) removeUploadedFileIfUnused(p.photo_url);
+    if (coverToClean) removeUploadedFileIfUnused(coverToClean);
+
+    recordAudit('GALLERY-ALBUM', existing.title || `Album #${id}`, req.user.email, req.user.role, 'ALBUM_DELETED', existing.status, 'Deleted', `Deleted album and its ${photosToClean.length} photo(s).`);
+    res.json({ success: true, message: 'Album deleted', deleted_photos: photosToClean.length });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.get('/api/gallery/photos', (req, res) => {
+app.get('/api/gallery/photos', optionalAuthenticate, (req, res) => {
   try {
     const { album_id, category } = req.query;
-    let query = "SELECT p.*, a.title as album_title FROM gallery_photos p LEFT JOIN gallery_albums a ON p.album_id = a.id WHERE p.status = 'Published'";
+    const isAdminGallery = req.user && RBAC.hasAnyPermission(req.user.role, ['gallery.write', 'gallery.draft']);
+    const includeAll = isAdminGallery && req.query.include_all === '1';
+
+    let query = `
+      SELECT p.*, a.title AS album_title, a.status AS album_status
+      FROM gallery_photos p
+      LEFT JOIN gallery_albums a ON p.album_id = a.id
+      WHERE ${includeAll ? '1=1' : "p.status = 'Published' AND (p.album_id IS NULL OR a.status = 'Published')"}
+    `;
     const params = [];
 
     if (album_id) {
       query += ' AND p.album_id = ?';
-      params.push(album_id);
+      params.push(parseInt(album_id, 10));
     }
     if (category && category !== 'all') {
       query += ' AND p.category = ?';
       params.push(category);
     }
 
-    query += ' ORDER BY p.display_order ASC, p.id DESC';
+    query += album_id
+      ? ' ORDER BY p.display_order ASC, p.id ASC'
+      : ' ORDER BY p.display_order ASC, p.id DESC';
     const photos = db.prepare(query).all(...params);
     res.json(photos);
   } catch (err) {
@@ -2793,44 +2975,121 @@ app.get('/api/gallery/photos', (req, res) => {
   }
 });
 
-app.post('/api/gallery/photos', authenticate, requirePermission('gallery.write', 'gallery.draft'), upload.array('photos', 10), (req, res) => {
+app.post('/api/gallery/photos', authenticate, requirePermission('gallery.write', 'gallery.draft'), galleryPhotoUpload.array('photos', 150), (req, res) => {
   try {
-    const { album_id, category, title, caption, event_date, photo_url } = req.body;
-    if (!category) return res.status(400).json({ error: 'Photo category is required' });
+    const { album_id, category, title, caption, event_date, photo_url } = req.body || {};
+    const albumId = album_id !== undefined && album_id !== null && String(album_id).trim() !== ''
+      ? parseInt(album_id, 10)
+      : null;
+
+    let targetAlbum = null;
+    if (albumId !== null) {
+      if (!Number.isFinite(albumId)) {
+        if (req.files) req.files.forEach(f => safeUnlinkTemp(f.path));
+        return res.status(400).json({ error: 'Invalid album ID.' });
+      }
+      targetAlbum = db.prepare('SELECT * FROM gallery_albums WHERE id = ?').get(albumId);
+      if (!targetAlbum) {
+        if (req.files) req.files.forEach(f => safeUnlinkTemp(f.path));
+        return res.status(404).json({ error: 'Target album not found.' });
+      }
+    }
+
+    const finalCategory = String(category || (targetAlbum ? targetAlbum.category : '')).trim();
+    if (!finalCategory) {
+      if (req.files) req.files.forEach(f => safeUnlinkTemp(f.path));
+      return res.status(400).json({ error: 'Photo category is required.' });
+    }
+
+    const finalEventDate = String(event_date || (targetAlbum ? targetAlbum.event_date : '') || '').trim();
+    const finalEventYear = deriveEventYear(finalEventDate, targetAlbum ? targetAlbum.title : title);
+
     const canPublish = RBAC.hasPermission(req.user.role, 'gallery.publish');
     const photoStatus = canPublish ? 'Published' : 'Hidden';
 
-    const albumId = album_id ? parseInt(album_id, 10) : null;
-    const stmt = db.prepare(`
-      INSERT INTO gallery_photos (album_id, category, title, caption, photo_url, event_date, status, display_order)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+    const insertStmt = db.prepare(`
+      INSERT INTO gallery_photos (album_id, category, title, caption, photo_url, event_date, event_year, file_hash, status, display_order)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (
+        SELECT COALESCE(MAX(display_order), 0) + 1 FROM gallery_photos WHERE ${albumId !== null ? 'album_id = ' + albumId : 'album_id IS NULL'}
+      ))
     `);
+    const findDupStmt = albumId !== null
+      ? db.prepare("SELECT id FROM gallery_photos WHERE album_id = ? AND file_hash = ? AND file_hash != '' LIMIT 1")
+      : db.prepare("SELECT id FROM gallery_photos WHERE album_id IS NULL AND file_hash = ? AND file_hash != '' LIMIT 1");
+    const findDupUrlStmt = albumId !== null
+      ? db.prepare('SELECT id FROM gallery_photos WHERE album_id = ? AND photo_url = ? LIMIT 1')
+      : db.prepare('SELECT id FROM gallery_photos WHERE album_id IS NULL AND photo_url = ? LIMIT 1');
 
-    let added = 0;
+    const insertedPhotos = [];
+    const duplicates = [];
+
     if (req.files && req.files.length > 0) {
       for (const f of req.files) {
+        const fileHash = computeFileSha256(f.path);
+        const dup = fileHash
+          ? (albumId !== null ? findDupStmt.get(albumId, fileHash) : findDupStmt.get(fileHash))
+          : null;
+        if (dup) {
+          safeUnlinkTemp(f.path);
+          duplicates.push(f.originalname || f.filename);
+          continue;
+        }
         const url = '/uploads/' + f.filename;
-        stmt.run(albumId, category, title || f.originalname, caption || '', url, event_date || '', photoStatus);
-        added++;
+        const cleanPhotoTitle = String(title || '').trim() || path.basename(f.originalname || f.filename, path.extname(f.originalname || f.filename));
+        const info = insertStmt.run(albumId, finalCategory, cleanPhotoTitle, String(caption || '').trim(), url, finalEventDate, finalEventYear, fileHash, photoStatus);
+        const row = db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(Number(info.lastInsertRowid));
+        insertedPhotos.push(row);
       }
     } else if (photo_url && photo_url.trim()) {
-      stmt.run(albumId, category, title || 'Club Photograph', caption || '', photo_url.trim(), event_date || '', photoStatus);
-      added++;
+      const cleanUrl = photo_url.trim();
+      if (!isSafeUrl(cleanUrl)) {
+        return res.status(400).json({ error: 'Invalid image URL. Only HTTP(S) or local gallery paths are allowed.' });
+      }
+      const dupUrl = albumId !== null ? findDupUrlStmt.get(albumId, cleanUrl) : findDupUrlStmt.get(cleanUrl);
+      if (dupUrl) {
+        duplicates.push(cleanUrl);
+      } else {
+        const info = insertStmt.run(albumId, finalCategory, String(title || 'Club Photograph').trim(), String(caption || '').trim(), cleanUrl, finalEventDate, finalEventYear, '', photoStatus);
+        const row = db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(Number(info.lastInsertRowid));
+        insertedPhotos.push(row);
+      }
     } else {
-      return res.status(400).json({ error: 'Please upload an image file or provide an image URL.' });
+      return res.status(400).json({ error: 'Please upload at least one JPG, JPEG, PNG, or WEBP image.' });
     }
 
-    recordAudit('GALLERY-PHOTO', `${added} Photos`, req.user.email, req.user.role, canPublish ? 'PHOTOS_UPLOADED' : 'CONTENT_DRAFT_SAVED', null, photoStatus, `Uploaded ${added} photographs to category ${category}.`);
+    // Auto-set cover photo on target album if it doesn't have one yet (atomic guard against concurrent uploads)
+    if (targetAlbum && insertedPhotos.length > 0) {
+      db.prepare("UPDATE gallery_albums SET cover_photo = ? WHERE id = ? AND (cover_photo IS NULL OR TRIM(cover_photo) = '')").run(insertedPhotos[0].photo_url, targetAlbum.id);
+    }
 
-    res.status(201).json({ success: true, count: added, status: photoStatus, message: canPublish ? `Successfully added ${added} photograph(s).` : `Uploaded ${added} draft photograph(s) pending approval.` });
+    const added = insertedPhotos.length;
+    const skipped = duplicates.length;
+    if (added > 0) {
+      const targetDesc = targetAlbum ? `album "${targetAlbum.title}" (#${targetAlbum.id})` : `category ${finalCategory}`;
+      recordAudit('GALLERY-PHOTO', `${added} Photo(s)`, req.user.email, req.user.role, canPublish ? 'PHOTOS_UPLOADED' : 'CONTENT_DRAFT_SAVED', null, photoStatus, `Uploaded ${added} photograph(s) to ${targetDesc}${skipped ? ` (${skipped} duplicate skipped)` : ''}.`);
+    }
+
+    res.status(added > 0 ? 201 : 200).json({
+      success: true,
+      count: added,
+      skipped,
+      duplicates,
+      photos: insertedPhotos,
+      album_id: albumId,
+      status: photoStatus,
+      message: added > 0
+        ? `${canPublish ? 'Uploaded' : 'Saved as draft'} ${added} photograph(s)${skipped ? `, skipped ${skipped} duplicate(s)` : ''}.`
+        : `Skipped ${skipped} duplicate photograph(s) already in this album.`
+    });
   } catch (err) {
+    if (req.files) req.files.forEach(f => safeUnlinkTemp(f.path));
     res.status(500).json({ error: err.message });
   }
 });
 
 app.put('/api/gallery/photos/:id', authenticate, requirePermission('gallery.write', 'gallery.draft'), (req, res) => {
   try {
-    const id = req.params.id;
+    const id = parseInt(req.params.id, 10);
     const { album_id, category, title, caption, event_date, event_year, status } = req.body || {};
     const existing = db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Photo not found' });
@@ -2868,9 +3127,24 @@ app.put('/api/gallery/photos/:id', authenticate, requirePermission('gallery.writ
 
 app.delete('/api/gallery/photos/:id', authenticate, requirePermission('gallery.delete'), (req, res) => {
   try {
-    const id = req.params.id;
+    const id = parseInt(req.params.id, 10);
+    const existing = db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(id);
+    if (!existing) return res.status(404).json({ error: 'Photo not found' });
+
     db.prepare('DELETE FROM gallery_photos WHERE id = ?').run(id);
-    recordAudit('GALLERY-PHOTO', `Photo #${id}`, req.user.email, req.user.role, 'PHOTO_DELETED', null, 'Deleted', 'Deleted photo.');
+
+    // If this photo was the album's cover photo, switch cover to the next photo in the album
+    if (existing.album_id) {
+      const alb = db.prepare('SELECT id, cover_photo FROM gallery_albums WHERE id = ?').get(existing.album_id);
+      if (alb && alb.cover_photo === existing.photo_url) {
+        const nextPhoto = db.prepare('SELECT photo_url FROM gallery_photos WHERE album_id = ? ORDER BY display_order ASC, id ASC LIMIT 1').get(existing.album_id);
+        db.prepare('UPDATE gallery_albums SET cover_photo = ? WHERE id = ?').run(nextPhoto ? nextPhoto.photo_url : '', existing.album_id);
+      }
+    }
+
+    removeUploadedFileIfUnused(existing.photo_url);
+
+    recordAudit('GALLERY-PHOTO', existing.title || `Photo #${id}`, req.user.email, req.user.role, 'PHOTO_DELETED', existing.status, 'Deleted', 'Deleted photo.');
     res.json({ success: true, message: 'Photo deleted' });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -2889,6 +3163,159 @@ app.get('/api/website-settings', (req, res) => {
       settings[r.key] = r.value;
     }
     res.json(settings);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Centralized Club Location & Official Contact Information (Admin / Super Admin write only)
+const CLUB_INFO_KEYS = [
+  'club_address',
+  'club_town',
+  'club_district',
+  'club_state',
+  'club_pin_code',
+  'google_maps_url',
+  'club_phone',
+  'club_whatsapp',
+  'club_email',
+  'club_alt_phone'
+];
+
+function isValidPhoneField(val) {
+  if (!val) return true;
+  if (!/^[+\d\s()\-]+$/.test(val)) return false;
+  const digits = val.replace(/\D/g, '');
+  return digits.length >= 7 && digits.length <= 15;
+}
+
+function isValidHttpUrl(val) {
+  if (!val) return true;
+  try {
+    const u = new URL(val);
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch (_) {
+    return false;
+  }
+}
+
+function buildClubInfoResponse() {
+  const rows = db.prepare('SELECT key, value, updated_at FROM website_settings').all();
+  const map = {};
+  let lastUpdated = '';
+  const keySet = new Set(CLUB_INFO_KEYS);
+  for (const r of rows) {
+    map[r.key] = r.value;
+    if (keySet.has(r.key) && r.updated_at && r.updated_at > lastUpdated) {
+      lastUpdated = r.updated_at;
+    }
+  }
+  const addr = (map.club_address || '').trim();
+  const addrLower = addr.toLowerCase();
+  const parts = [];
+  if (addr) parts.push(addr);
+  const town = (map.club_town || '').trim();
+  const dist = (map.club_district || '').trim();
+  const state = (map.club_state || '').trim();
+  const pin = (map.club_pin_code || '').trim();
+  if (town && !addrLower.includes(town.toLowerCase())) parts.push(town);
+  if (dist && !addrLower.includes(dist.toLowerCase())) parts.push(dist);
+  if (state && !addrLower.includes(state.toLowerCase())) parts.push(state);
+  if (pin && !addrLower.includes(pin)) parts.push(`PIN - ${pin}`);
+
+  return {
+    club_name: 'SUBHAS SANGHA CLUB',
+    club_address: addr,
+    club_town: town,
+    club_district: dist,
+    club_state: state,
+    club_pin_code: pin,
+    google_maps_url: (map.google_maps_url || '').trim(),
+    club_phone: (map.club_phone || '').trim(),
+    club_whatsapp: (map.club_whatsapp || '').trim(),
+    club_email: (map.club_email || '').trim(),
+    club_alt_phone: (map.club_alt_phone || '').trim(),
+    full_display_address: parts.join(', '),
+    updated_at: lastUpdated
+  };
+}
+
+app.get('/api/club-info', (req, res) => {
+  try {
+    res.json(buildClubInfoResponse());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/club-info', authenticate, requirePermission('club_info.manage'), (req, res) => {
+  try {
+    const body = req.body || {};
+    const updates = {};
+
+    for (const key of CLUB_INFO_KEYS) {
+      if (body[key] !== undefined && body[key] !== null) {
+        updates[key] = String(body[key]).trim();
+      }
+    }
+
+    if (updates.club_phone && !isValidPhoneField(updates.club_phone)) {
+      return res.status(400).json({ error: 'Please enter a valid Official Club Contact Number (7–15 digits).' });
+    }
+    if (updates.club_whatsapp && !isValidPhoneField(updates.club_whatsapp)) {
+      return res.status(400).json({ error: 'Please enter a valid WhatsApp Contact Number (7–15 digits).' });
+    }
+    if (updates.club_alt_phone && !isValidPhoneField(updates.club_alt_phone)) {
+      return res.status(400).json({ error: 'Please enter a valid Additional Contact Number (7–15 digits).' });
+    }
+    if (updates.club_email && !isValidEmail(updates.club_email)) {
+      return res.status(400).json({ error: 'Please enter a valid Official Email Address.' });
+    }
+    if (updates.club_pin_code && !/^\d{6}$/.test(updates.club_pin_code)) {
+      return res.status(400).json({ error: 'Please enter a valid 6-digit PIN Code.' });
+    }
+    if (updates.google_maps_url && !isValidHttpUrl(updates.google_maps_url)) {
+      return res.status(400).json({ error: 'Please enter a valid Google Maps URL starting with https:// or http://.' });
+    }
+
+    const upsert = db.prepare(`
+      INSERT INTO website_settings (key, value, updated_at)
+      VALUES (?, ?, datetime('now', 'localtime'))
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+    `);
+    for (const [k, v] of Object.entries(updates)) {
+      upsert.run(k, v);
+    }
+
+    recordAudit('CLUB-INFO', 'Location & Contact Settings', req.user.email, req.user.role, 'CLUB_INFO_UPDATED', null, 'Saved', `Updated official club location/contact fields: ${Object.keys(updates).join(', ') || 'none'}.`);
+    res.json({
+      success: true,
+      message: 'Club location and contact information saved and synced live to the Home Page.',
+      club_info: buildClubInfoResponse()
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/club-info/:field', authenticate, requirePermission('club_info.manage'), (req, res) => {
+  try {
+    const field = String(req.params.field || '').trim();
+    if (!CLUB_INFO_KEYS.includes(field)) {
+      return res.status(400).json({ error: 'Invalid club information field.' });
+    }
+    db.prepare(`
+      INSERT INTO website_settings (key, value, updated_at)
+      VALUES (?, '', datetime('now', 'localtime'))
+      ON CONFLICT(key) DO UPDATE SET value = '', updated_at = excluded.updated_at
+    `).run(field);
+
+    recordAudit('CLUB-INFO', field, req.user.email, req.user.role, 'CLUB_INFO_FIELD_CLEARED', null, 'Cleared', `Removed value for ${field}.`);
+    res.json({
+      success: true,
+      message: 'Field removed successfully.',
+      club_info: buildClubInfoResponse()
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -2968,9 +3395,11 @@ app.post('/api/website-settings', authenticate, requirePermission('website.manag
       return res.status(400).json({ error: 'Settings object required' });
     }
     const paymentKeys = new Set(PAYMENT_SETTING_KEYS);
+    const clubInfoKeys = new Set(CLUB_INFO_KEYS);
     const protectedKeys = new Set(['club_logo', 'firebase_config', 'super_admin_initialized', 'setup_token_hash', 'setup_token_expires_at']);
     const canBrand = RBAC.hasPermission(req.user.role, 'branding.manage');
     const canPay = RBAC.hasPermission(req.user.role, 'payment_settings.manage');
+    const canClubInfo = RBAC.hasPermission(req.user.role, 'club_info.manage');
 
     const upsert = db.prepare(`
       INSERT INTO website_settings (key, value, updated_at)
@@ -2983,7 +3412,8 @@ app.post('/api/website-settings', authenticate, requirePermission('website.manag
     const blockedAttempt = [];
     for (const [k, v] of Object.entries(settings)) {
       if (protectedKeys.has(k) && !canBrand) { blockedAttempt.push(k); continue; }
-      if (paymentKeys.has(k) && !canPay) { blockedAttempt.push(k); continue; }
+      if (paymentKeys.has(k) && !canPay && !clubInfoKeys.has(k)) { blockedAttempt.push(k); continue; }
+      if (clubInfoKeys.has(k) && !canClubInfo) { blockedAttempt.push(k); continue; }
       upsert.run(k, String(v));
     }
 
@@ -4659,6 +5089,12 @@ app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   if (err && err.code === 'LIMIT_FILE_SIZE') {
     return res.status(400).json({ error: 'Uploaded file is too large (maximum 25 MB).' });
+  }
+  if (err && err.code === 'LIMIT_FILE_COUNT') {
+    return res.status(400).json({ error: 'Too many files in a single request (maximum 150 per request).' });
+  }
+  if (err && err.code === 'LIMIT_UNEXPECTED_FILE') {
+    return res.status(400).json({ error: 'Unexpected upload field or too many files.' });
   }
   const status = err.status || 400;
   res.status(status).json({ error: err.message || 'An unexpected error occurred.' });

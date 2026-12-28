@@ -115,19 +115,98 @@ header {
 
 /* Lightbox Modal */
 .lightbox {
-  display: none; position: fixed; inset: 0; background: rgba(3,10,20,.92);
-  z-index: 999; place-items: center; padding: 20px; backdrop-filter: blur(8px);
+  display: none; position: fixed; inset: 0; background: rgba(3,10,20,.94);
+  z-index: 999; place-items: center; padding: 16px; backdrop-filter: blur(8px);
 }
 .lightbox.open { display: grid; }
 .lightbox-card {
-  max-width: 800px; width: 100%; background: #0a1d32; border: 1px solid var(--border);
-  border-radius: 18px; overflow: hidden; box-shadow: 0 25px 80px rgba(0,0,0,.8);
+  position: relative; max-width: 960px; width: 100%; background: #0a1d32; border: 1px solid var(--border);
+  border-radius: 18px; overflow: hidden; box-shadow: 0 25px 80px rgba(0,0,0,.85);
 }
-.lightbox-img { width: 100%; max-height: 520px; object-fit: contain; background: #04101f; }
-.lightbox-body { padding: 20px 24px; }
-.lightbox-head { display: flex; justify-content: space-between; align-items: flex-start; }
-.lightbox-close { background: transparent; border: 0; color: var(--muted); font-size: 24px; cursor: pointer; }
+.lightbox-stage {
+  position: relative; background: #04101f; display: grid; place-items: center; min-height: 260px;
+}
+.lightbox-img { width: 100%; max-height: 70vh; object-fit: contain; background: #04101f; display: block; }
+.lightbox-nav {
+  position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px;
+  border-radius: 50%; border: 1px solid rgba(233,201,130,.5); background: rgba(6,20,38,.82);
+  color: var(--gold); font-size: 24px; display: grid; place-items: center; cursor: pointer;
+  transition: all .18s ease; z-index: 2;
+}
+.lightbox-nav:hover { background: var(--gold); color: #061426; }
+.lightbox-nav.prev { left: 12px; }
+.lightbox-nav.next { right: 12px; }
+.lightbox-counter {
+  position: absolute; bottom: 10px; right: 12px; background: rgba(6,20,38,.85);
+  border: 1px solid var(--border); color: var(--ivory); font-size: 11.5px; font-weight: 600;
+  padding: 3px 10px; border-radius: 20px; font-family: monospace;
+}
+.lightbox-body { padding: 16px 22px; }
+.lightbox-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.lightbox-close { background: transparent; border: 0; color: var(--muted); font-size: 26px; line-height: 1; cursor: pointer; }
 .lightbox-close:hover { color: white; }
+
+/* Existing Albums Section & Single-Album Collection Layout */
+.section-heading {
+  display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap;
+  gap: 8px; margin: 22px 0 18px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+}
+.section-heading h2 { font: 700 clamp(20px, 3vw, 26px) 'Cinzel', serif; color: var(--gold); }
+.section-heading span { font-size: 12.5px; color: var(--teal); }
+.albums-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 22px; margin-bottom: 46px;
+}
+.album-card {
+  background: linear-gradient(145deg, #102943, #0a1d32);
+  border: 1px solid var(--border); border-radius: 16px; overflow: hidden;
+  cursor: pointer; transition: transform .25s ease, border-color .25s ease, box-shadow .25s ease;
+  display: flex; flex-direction: column;
+}
+.album-card:hover {
+  transform: translateY(-4px); border-color: var(--gold);
+  box-shadow: 0 14px 35px rgba(0,0,0,.45);
+}
+.album-cover-wrap { position: relative; width: 100%; height: 220px; overflow: hidden; background: #07182b; display: grid; place-items: center; }
+.album-cover-img { width: 100%; height: 100%; object-fit: cover; transition: transform .3s ease; }
+.album-card:hover .album-cover-img { transform: scale(1.05); }
+.album-photo-count {
+  position: absolute; right: 12px; bottom: 12px; background: rgba(6,20,38,.88);
+  border: 1px solid rgba(233,201,130,.5); color: var(--gold); font-size: 11.5px;
+  font-weight: 700; padding: 4px 11px; border-radius: 20px; backdrop-filter: blur(6px);
+}
+.album-info { padding: 18px 20px; flex: 1; display: flex; flex-direction: column; }
+.album-title { font: 700 16.5px 'Cinzel', serif; color: var(--gold); margin: 4px 0 6px; line-height: 1.35; }
+.album-desc {
+  font-size: 13px; color: var(--muted); line-height: 1.6;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.album-meta-row { font-size: 11.5px; color: #8fa5bc; margin-top: auto; padding-top: 10px; display: flex; justify-content: space-between; align-items: center; }
+.album-detail-view { display: none; margin: 18px 0 70px; }
+.album-detail-view.open { display: block; }
+.back-albums-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px; border-radius: 30px;
+  border: 1px solid var(--border); background: #07192c; color: var(--gold); font-size: 13px;
+  font-weight: 600; margin-bottom: 18px; transition: all .2s ease;
+}
+.back-albums-btn:hover { background: var(--gold); color: #061426; }
+.album-hero-header {
+  background: linear-gradient(145deg, #102943, #081a2e); border: 1px solid var(--border);
+  border-radius: 18px; padding: 28px 30px; margin-bottom: 24px;
+}
+.album-hero-header h2 { font: 700 clamp(22px, 3.6vw, 32px) 'Cinzel', serif; color: var(--gold); margin: 8px 0 10px; line-height: 1.25; }
+.album-hero-header p { font-size: 14.5px; color: #dbe6f0; line-height: 1.75; max-width: 880px; }
+.album-hero-meta { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 14px; font-size: 12.5px; color: var(--teal); font-weight: 600; }
+.album-photos-continuous {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px;
+}
+.album-photo-item {
+  aspect-ratio: 4/3; border-radius: 12px; overflow: hidden; background: #07182b;
+  border: 1px solid rgba(233,201,130,.18); cursor: pointer;
+  transition: transform .2s ease, border-color .2s ease;
+}
+.album-photo-item:hover { transform: scale(1.02); border-color: var(--gold); }
+.album-photo-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 footer { border-top: 1px solid var(--border); padding: 35px 0; background: #04101f; text-align: center; color: var(--muted); font-size: 12px; }
 
@@ -185,42 +264,80 @@ footer { border-top: 1px solid var(--border); padding: 35px 0; background: #0410
     <button type="button" class="filter-tab" id="modeVideosBtn">🎬 Video Gallery</button>
   </div>
 
-  <div class="filter-tabs" id="photoCategoryTabs" style="margin-top:0">
-    <button type="button" class="filter-tab active" data-cat="all">All Photos</button>
-    <button type="button" class="filter-tab" data-cat="Durga Puja">Durga Puja</button>
-    <button type="button" class="filter-tab" data-cat="Mega Blood Donation Camp">Mega Blood Donation Camp</button>
-    <button type="button" class="filter-tab" data-cat="Tree Plantation">Tree Plantation</button>
-    <button type="button" class="filter-tab" data-cat="Cricket Tournament">Cricket Tournament</button>
-    <button type="button" class="filter-tab" data-cat="Volunteering & Social Work">Volunteering &amp; Social Work</button>
-    <button type="button" class="filter-tab" data-cat="Awareness Programs">Awareness Programs</button>
-    <button type="button" class="filter-tab" data-cat="Other Club Events">Other Events</button>
-    <select id="yearFilterSelect" aria-label="Filter by year" style="padding:9px 14px;border-radius:30px;border:1px solid var(--border);background:#07192c;color:var(--ivory);font-size:13px">
-      <option value="all">All Years</option>
-    </select>
-  </div>
+  <div id="photosModeWrap">
+    <div class="filter-tabs" id="photoCategoryTabs" style="margin-top:0">
+      <button type="button" class="filter-tab active" data-cat="all">All</button>
+      <button type="button" class="filter-tab" data-cat="Durga Puja">Durga Puja</button>
+      <button type="button" class="filter-tab" data-cat="Mega Blood Donation Camp">Mega Blood Donation Camp</button>
+      <button type="button" class="filter-tab" data-cat="Tree Plantation">Tree Plantation</button>
+      <button type="button" class="filter-tab" data-cat="Cricket Tournament">Cricket Tournament</button>
+      <button type="button" class="filter-tab" data-cat="Volunteering & Social Work">Volunteering &amp; Social Work</button>
+      <button type="button" class="filter-tab" data-cat="Awareness Programs">Awareness Programs</button>
+      <button type="button" class="filter-tab" data-cat="Other Club Events">Other Events</button>
+      <select id="yearFilterSelect" aria-label="Filter by year" style="padding:9px 14px;border-radius:30px;border:1px solid var(--border);background:#07192c;color:var(--ivory);font-size:13px">
+        <option value="all">All Years</option>
+      </select>
+    </div>
 
-  <div class="gallery-grid" id="galleryContainer">
-    <!-- Rendered dynamically -->
+    <!-- Single Album Detail View (ONE title + ONE description + ALL photos) -->
+    <div id="albumDetailView" class="album-detail-view">
+      <button type="button" class="back-albums-btn" id="backToAlbumsBtn">← Back to Albums</button>
+      <div class="album-hero-header">
+        <span id="adCategory" class="photo-category"></span>
+        <h2 id="adTitle"></h2>
+        <p id="adDescription"></p>
+        <div class="album-hero-meta" id="adMeta"></div>
+      </div>
+      <div class="album-photos-continuous" id="adPhotosGrid"></div>
+    </div>
+
+    <!-- Albums & Photos Overview -->
+    <div id="galleryOverviewWrap">
+      <div id="albumsSection">
+        <div class="section-heading">
+          <h2>Featured Event Albums</h2>
+          <span id="albumsCountLabel"></span>
+        </div>
+        <div class="albums-grid" id="albumsContainer">
+          <!-- Published albums rendered dynamically -->
+        </div>
+      </div>
+
+      <div id="allPhotosSection">
+        <div class="section-heading">
+          <h2>All Published Photographs</h2>
+          <span id="photosCountLabel"></span>
+        </div>
+        <div class="gallery-grid" id="galleryContainer">
+          <!-- Rendered dynamically -->
+        </div>
+      </div>
+    </div>
   </div>
   <div class="gallery-grid" id="videosContainer" style="display:none">
     <!-- Rendered dynamically -->
   </div>
 </main>
 
-<!-- Lightbox Modal -->
-<div id="lightboxModal" class="lightbox">
+<!-- Lightbox Modal with Prev / Next Navigation -->
+<div id="lightboxModal" class="lightbox" role="dialog" aria-modal="true" aria-label="Photo viewer">
   <div class="lightbox-card">
-    <img src="" id="lightboxImg" class="lightbox-img" alt="Gallery Photo">
+    <div class="lightbox-stage">
+      <button type="button" class="lightbox-nav prev" id="lightboxPrevBtn" aria-label="Previous photograph">‹</button>
+      <img src="" id="lightboxImg" class="lightbox-img" alt="Gallery Photo">
+      <button type="button" class="lightbox-nav next" id="lightboxNextBtn" aria-label="Next photograph">›</button>
+      <div class="lightbox-counter" id="lightboxCounter">1 / 1</div>
+    </div>
     <div class="lightbox-body">
       <div class="lightbox-head">
         <div>
           <span id="lightboxCategory" style="font-size:12px;color:var(--teal);font-weight:700"></span>
           <h2 id="lightboxTitle" style="font:700 18px 'Cinzel',serif;color:var(--gold);margin-top:4px"></h2>
         </div>
-        <button type="button" class="lightbox-close" id="lightboxCloseBtn">&times;</button>
+        <button type="button" class="lightbox-close" id="lightboxCloseBtn" aria-label="Close viewer">&times;</button>
       </div>
-      <p id="lightboxCaption" style="font-size:13.5px;color:var(--muted);margin-top:10px;line-height:1.7"></p>
-      <div id="lightboxDate" style="font-size:11px;color:#7f92a7;margin-top:12px;font-family:monospace"></div>
+      <p id="lightboxCaption" style="font-size:13.5px;color:var(--muted);margin-top:8px;line-height:1.6"></p>
+      <div id="lightboxDate" style="font-size:11px;color:#7f92a7;margin-top:8px;font-family:monospace"></div>
     </div>
   </div>
 </div>
@@ -241,12 +358,23 @@ const menuBtn = document.getElementById("menuBtn");
 const navLinks = document.getElementById("navLinks");
 menuBtn.addEventListener("click", () => navLinks.classList.toggle("open"));
 
+let allAlbums = [];
 let allPhotos = [];
 let allVideos = [];
 let currentCategory = "all";
 let currentYear = "all";
 let currentLightboxIdx = -1;
-let lastFilteredPhotos = [];
+let lightboxItems = [];
+let currentOpenAlbum = null;
+
+function escapeHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function getVideoEmbedUrl(url) {
   if (!url) return null;
@@ -259,12 +387,24 @@ function getVideoEmbedUrl(url) {
 
 async function loadGallery() {
   const container = document.getElementById("galleryContainer");
+  const albumsContainer = document.getElementById("albumsContainer");
   try {
-    allPhotos = await ClubAPI.getGalleryPhotos();
+    const [albums, photos] = await Promise.all([
+      ClubAPI.getGalleryAlbums(false),
+      ClubAPI.getGalleryPhotos()
+    ]);
+    // Strictly show only Published albums to public visitors
+    allAlbums = (Array.isArray(albums) ? albums : []).filter(a => a.status === 'Published');
+    allPhotos = Array.isArray(photos) ? photos : [];
+
     const yearSet = new Set();
-    (allPhotos || []).forEach(p => {
+    allPhotos.forEach(p => {
       const y = p.event_year || (p.event_date ? String(p.event_date).slice(0, 4) : null);
       if (y && /^\d{4}$/.test(String(y))) yearSet.add(String(y));
+    });
+    allAlbums.forEach(a => {
+      const m = `${a.event_date || ''} ${a.title || ''}`.match(/\b(19|20)\d{2}\b/);
+      if (m) yearSet.add(m[0]);
     });
     const yearSelect = document.getElementById("yearFilterSelect");
     yearSelect.innerHTML = `<option value="all">All Years</option>`;
@@ -274,9 +414,18 @@ async function loadGallery() {
       opt.textContent = y;
       yearSelect.appendChild(opt);
     });
+
+    renderAlbums();
     renderGallery();
+
+    // Support direct deep link: gallery.html?album=<id>
+    const requestedAlbumId = new URLSearchParams(window.location.search).get('album');
+    if (requestedAlbumId) {
+      await openPublicAlbum(requestedAlbumId, false);
+    }
   } catch (err) {
-    container.innerHTML = `<p style="color:var(--muted);text-align:center">Error loading gallery: ${err.message}</p>`;
+    if (albumsContainer) albumsContainer.innerHTML = `<p style="color:var(--muted);text-align:center;grid-column:1/-1">Error loading albums: ${escapeHtml(err.message)}</p>`;
+    container.innerHTML = `<p style="color:var(--muted);text-align:center;grid-column:1/-1">Error loading gallery: ${escapeHtml(err.message)}</p>`;
   }
 
   try {
@@ -285,18 +434,146 @@ async function loadGallery() {
   } catch (e) {}
 }
 
+function renderAlbums() {
+  const container = document.getElementById("albumsContainer");
+  const label = document.getElementById("albumsCountLabel");
+  if (!container) return;
+
+  const filtered = allAlbums.filter(a => {
+    const matchCat = currentCategory === "all" || (a.category && a.category.toLowerCase() === currentCategory.toLowerCase());
+    const yrMatch = (`${a.event_date || ''} ${a.title || ''}`.match(/\b(19|20)\d{2}\b/) || [])[0] || '';
+    const matchYear = currentYear === "all" || yrMatch === currentYear;
+    return matchCat && matchYear;
+  });
+
+  if (label) label.textContent = `${filtered.length} ${filtered.length === 1 ? 'Album' : 'Albums'}`;
+  container.innerHTML = "";
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<p style="color:var(--muted);text-align:center;grid-column:1/-1;padding:28px;border:1px dashed var(--border);border-radius:14px">No published albums available for the selected filter yet.</p>`;
+    return;
+  }
+
+  filtered.forEach(a => {
+    const count = Number(a.photo_count || 0);
+    const coverHtml = a.cover_photo
+      ? `<img src="${escapeHtml(a.cover_photo)}" class="album-cover-img" alt="${escapeHtml(a.title)}" loading="lazy" onerror="this.src='assets/gallery/durga_puja.jpg'">`
+      : `<div style="text-align:center;color:#7f92a7"><div style="font-size:36px;margin-bottom:4px">📁</div><small>No cover photo yet</small></div>`;
+
+    const card = document.createElement("article");
+    card.className = "album-card";
+    card.tabIndex = 0;
+    card.innerHTML = `
+      <div class="album-cover-wrap">
+        ${coverHtml}
+        <span class="album-photo-count">📷 ${count} ${count === 1 ? 'Photo' : 'Photos'}</span>
+      </div>
+      <div class="album-info">
+        <span class="photo-category">${escapeHtml(a.category)}</span>
+        <h3 class="album-title">${escapeHtml(a.title)}</h3>
+        <p class="album-desc">${escapeHtml(a.description || '')}</p>
+        <div class="album-meta-row">
+          <span>${a.event_date ? `📅 ${escapeHtml(a.event_date)}` : ''}</span>
+          <span style="color:var(--gold);font-weight:700">Open Album →</span>
+        </div>
+      </div>
+    `;
+    card.addEventListener("click", () => openPublicAlbum(a.id, true));
+    card.addEventListener("keydown", (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPublicAlbum(a.id, true); }
+    });
+    container.appendChild(card);
+  });
+}
+
+async function openPublicAlbum(albumId, pushUrl = true) {
+  const detailView = document.getElementById("albumDetailView");
+  const overview = document.getElementById("galleryOverviewWrap");
+  const grid = document.getElementById("adPhotosGrid");
+  const tabs = document.getElementById("photoCategoryTabs");
+  try {
+    const res = await ClubAPI.getGalleryAlbum(albumId, false);
+    if (!res || !res.album || res.album.status !== 'Published') {
+      throw new Error('This album is not published or could not be found.');
+    }
+    const album = res.album;
+    const photos = Array.isArray(res.photos) ? res.photos : [];
+    currentOpenAlbum = { album, photos };
+
+    // ONE Title + ONE Description at the top of the album!
+    document.getElementById("adCategory").textContent = album.category || 'Club Album';
+    document.getElementById("adTitle").textContent = album.title;
+    const descEl = document.getElementById("adDescription");
+    descEl.textContent = album.description || '';
+    descEl.style.display = album.description ? 'block' : 'none';
+    document.getElementById("adMeta").innerHTML = `
+      ${album.event_date ? `<span>📅 ${escapeHtml(album.event_date)}</span>` : ''}
+      <span>📷 ${photos.length} ${photos.length === 1 ? 'Photograph' : 'Photographs'}</span>
+    `;
+
+    // Continuous responsive photo grid below (no repeated title/description per photo!)
+    grid.innerHTML = "";
+    if (photos.length === 0) {
+      grid.innerHTML = `<p style="color:var(--muted);text-align:center;grid-column:1/-1;padding:38px;border:1px dashed var(--border);border-radius:14px">Photographs will appear here soon.</p>`;
+    } else {
+      photos.forEach((p, idx) => {
+        const tile = document.createElement("div");
+        tile.className = "album-photo-item";
+        tile.tabIndex = 0;
+        tile.innerHTML = `<img src="${escapeHtml(p.photo_url)}" alt="${escapeHtml(album.title)} — photo ${idx + 1}" loading="lazy" onerror="this.src='assets/gallery/durga_puja.jpg'">`;
+        const openAt = () => openLightboxWithItems(photos.map(ph => ({
+          ...ph,
+          _albumTitle: album.title,
+          _albumCategory: album.category
+        })), idx);
+        tile.addEventListener("click", openAt);
+        tile.addEventListener("keydown", (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openAt(); }
+        });
+        grid.appendChild(tile);
+      });
+    }
+
+    overview.style.display = "none";
+    tabs.style.display = "none";
+    detailView.classList.add("open");
+    if (pushUrl && window.history && window.history.pushState) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('album', String(album.id));
+      window.history.pushState({ album: album.id }, '', url.toString());
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } catch (err) {
+    closePublicAlbum(false);
+    alert(err.message || 'Unable to open this album.');
+  }
+}
+
+function closePublicAlbum(pushUrl = true) {
+  currentOpenAlbum = null;
+  document.getElementById("albumDetailView").classList.remove("open");
+  document.getElementById("galleryOverviewWrap").style.display = "block";
+  document.getElementById("photoCategoryTabs").style.display = "flex";
+  if (pushUrl && window.history && window.history.pushState) {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('album');
+    window.history.pushState({}, '', url.toString());
+  }
+}
+
 function renderGallery() {
   const container = document.getElementById("galleryContainer");
+  const label = document.getElementById("photosCountLabel");
   const filtered = (allPhotos || []).filter(p => {
     const matchesCat = currentCategory === "all" || (p.category && p.category.toLowerCase().includes(currentCategory.toLowerCase()));
     const py = String(p.event_year || (p.event_date ? String(p.event_date).slice(0, 4) : ''));
     const matchesYear = currentYear === "all" || py === currentYear;
     return matchesCat && matchesYear;
   });
-  lastFilteredPhotos = filtered;
 
+  if (label) label.textContent = `${filtered.length} ${filtered.length === 1 ? 'Photo' : 'Photos'}`;
   if (filtered.length === 0) {
-    container.innerHTML = `<p style="color:var(--muted);text-align:center;grid-column:1/-1;padding:40px">No photographs found for the selected filter.</p>`;
+    container.innerHTML = `<p style="color:var(--muted);text-align:center;grid-column:1/-1;padding:34px">No photographs found for the selected filter.</p>`;
     return;
   }
 
@@ -307,18 +584,18 @@ function renderGallery() {
     card.tabIndex = 0;
     card.innerHTML = `
       <div class="photo-thumb-wrap">
-        <img src="${p.photo_url || 'assets/gallery/durga_puja.jpg'}" class="photo-thumb" alt="${p.title || 'Club Photo'}" loading="lazy" onerror="this.src='assets/gallery/durga_puja.jpg'">
+        <img src="${escapeHtml(p.photo_url || 'assets/gallery/durga_puja.jpg')}" class="photo-thumb" alt="${escapeHtml(p.title || 'Club Photo')}" loading="lazy" onerror="this.src='assets/gallery/durga_puja.jpg'">
       </div>
       <div class="photo-info">
-        <span class="photo-category">${p.category}</span>
-        <h3 class="photo-title">${p.title || 'Subhas Sangha Archive'}</h3>
-        <p class="photo-caption">${p.caption || ''}</p>
-        ${p.event_date ? `<div class="photo-date">Event Date: ${p.event_date}</div>` : ''}
+        <span class="photo-category">${escapeHtml(p.category)}${p.album_title ? ` · ${escapeHtml(p.album_title)}` : ''}</span>
+        <h3 class="photo-title">${escapeHtml(p.title || 'Subhas Sangha Archive')}</h3>
+        ${p.caption ? `<p class="photo-caption">${escapeHtml(p.caption)}</p>` : ''}
+        ${p.event_date ? `<div class="photo-date">${escapeHtml(p.event_date)}</div>` : ''}
       </div>
     `;
-
-    card.addEventListener("click", () => openLightbox(idx));
-    card.addEventListener("keydown", (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLightbox(idx); } });
+    const openAt = () => openLightboxWithItems(filtered, idx);
+    card.addEventListener("click", openAt);
+    card.addEventListener("keydown", (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openAt(); } });
     container.appendChild(card);
   });
 }
@@ -337,14 +614,14 @@ function renderVideos() {
     card.style.cursor = "default";
     const embedUrl = getVideoEmbedUrl(v.video_url);
     const mediaHtml = embedUrl
-      ? `<iframe src="${embedUrl}" title="${(v.title || 'Club Video').replace(/"/g, '&quot;')}" style="width:100%;height:210px;border:0;background:#04101f" allowfullscreen loading="lazy"></iframe>`
-      : `<video src="${v.video_url}" poster="${v.thumbnail_url || ''}" controls preload="metadata" style="width:100%;height:210px;background:#04101f;object-fit:cover"></video>`;
+      ? `<iframe src="${escapeHtml(embedUrl)}" title="${escapeHtml(v.title || 'Club Video')}" style="width:100%;height:210px;border:0;background:#04101f" allowfullscreen loading="lazy"></iframe>`
+      : `<video src="${escapeHtml(v.video_url)}" poster="${escapeHtml(v.thumbnail_url || '')}" controls preload="metadata" style="width:100%;height:210px;background:#04101f;object-fit:cover"></video>`;
     card.innerHTML = `
       <div class="photo-thumb-wrap">${mediaHtml}</div>
       <div class="photo-info">
-        <span class="photo-category">${v.category || 'Club Event'}${v.event_year ? ' · ' + v.event_year : ''}</span>
-        <h3 class="photo-title">${v.title || 'Subhas Sangha Video'}</h3>
-        <p class="photo-caption">${v.description || ''}</p>
+        <span class="photo-category">${escapeHtml(v.category || 'Club Event')}${v.event_year ? ' · ' + escapeHtml(v.event_year) : ''}</span>
+        <h3 class="photo-title">${escapeHtml(v.title || 'Subhas Sangha Video')}</h3>
+        <p class="photo-caption">${escapeHtml(v.description || '')}</p>
       </div>
     `;
     container.appendChild(card);
@@ -354,23 +631,27 @@ function renderVideos() {
 // Mode toggle (Photos / Videos)
 const modePhotosBtn = document.getElementById("modePhotosBtn");
 const modeVideosBtn = document.getElementById("modeVideosBtn");
-const photoCategoryTabs = document.getElementById("photoCategoryTabs");
-const galleryContainer = document.getElementById("galleryContainer");
+const photosModeWrap = document.getElementById("photosModeWrap");
 const videosContainer = document.getElementById("videosContainer");
 
 modePhotosBtn.addEventListener("click", () => {
   modePhotosBtn.classList.add("active");
   modeVideosBtn.classList.remove("active");
-  photoCategoryTabs.style.display = "flex";
-  galleryContainer.style.display = "grid";
+  photosModeWrap.style.display = "block";
   videosContainer.style.display = "none";
 });
 modeVideosBtn.addEventListener("click", () => {
   modeVideosBtn.classList.add("active");
   modePhotosBtn.classList.remove("active");
-  photoCategoryTabs.style.display = "none";
-  galleryContainer.style.display = "none";
+  photosModeWrap.style.display = "none";
   videosContainer.style.display = "grid";
+});
+
+document.getElementById("backToAlbumsBtn").addEventListener("click", () => closePublicAlbum(true));
+window.addEventListener("popstate", () => {
+  const aid = new URLSearchParams(window.location.search).get('album');
+  if (aid) openPublicAlbum(aid, false);
+  else closePublicAlbum(false);
 });
 
 // Category filter tabs
@@ -379,42 +660,60 @@ document.querySelectorAll("#photoCategoryTabs .filter-tab").forEach(tab => {
     document.querySelectorAll("#photoCategoryTabs .filter-tab").forEach(t => t.classList.remove("active"));
     tab.classList.add("active");
     currentCategory = tab.dataset.cat;
+    renderAlbums();
     renderGallery();
   });
 });
 
 document.getElementById("yearFilterSelect").addEventListener("change", (e) => {
   currentYear = e.target.value;
+  renderAlbums();
   renderGallery();
 });
 
-// Lightbox with keyboard navigation
+// Lightbox with Prev/Next buttons & keyboard navigation
 const lightbox = document.getElementById("lightboxModal");
 const lightboxImg = document.getElementById("lightboxImg");
 const lightboxCategory = document.getElementById("lightboxCategory");
 const lightboxTitle = document.getElementById("lightboxTitle");
 const lightboxCaption = document.getElementById("lightboxCaption");
 const lightboxDate = document.getElementById("lightboxDate");
+const lightboxCounter = document.getElementById("lightboxCounter");
 const lightboxClose = document.getElementById("lightboxCloseBtn");
+const lightboxPrev = document.getElementById("lightboxPrevBtn");
+const lightboxNext = document.getElementById("lightboxNextBtn");
 
-function openLightbox(idx) {
-  const photo = lastFilteredPhotos[idx];
-  if (!photo) return;
-  currentLightboxIdx = idx;
+function openLightboxWithItems(list, idx) {
+  lightboxItems = Array.isArray(list) ? list : [];
+  if (!lightboxItems.length) return;
+  const safeIdx = ((idx % lightboxItems.length) + lightboxItems.length) % lightboxItems.length;
+  const photo = lightboxItems[safeIdx];
+  currentLightboxIdx = safeIdx;
   lightboxImg.src = photo.photo_url || 'assets/gallery/durga_puja.jpg';
-  lightboxImg.alt = photo.title || 'Subhas Sangha Photograph';
-  lightboxCategory.textContent = photo.category;
-  lightboxTitle.textContent = photo.title || 'Subhas Sangha Photograph';
-  lightboxCaption.textContent = photo.caption || '';
+  lightboxImg.alt = photo._albumTitle || photo.title || 'Subhas Sangha Photograph';
+  lightboxCategory.textContent = photo._albumCategory || photo.category || '';
+  lightboxTitle.textContent = photo._albumTitle || photo.title || 'Subhas Sangha Photograph';
+  lightboxCaption.textContent = photo._albumTitle ? (photo.caption || '') : (photo.caption || '');
   lightboxDate.textContent = photo.event_date ? `Event Date: ${photo.event_date}` : '';
+  lightboxCounter.textContent = `${safeIdx + 1} / ${lightboxItems.length}`;
+  lightboxPrev.style.display = lightboxItems.length > 1 ? 'grid' : 'none';
+  lightboxNext.style.display = lightboxItems.length > 1 ? 'grid' : 'none';
   lightbox.classList.add("open");
 }
+
+function stepLightbox(delta) {
+  if (lightboxItems.length < 2) return;
+  openLightboxWithItems(lightboxItems, currentLightboxIdx + delta);
+}
+
+lightboxPrev.addEventListener("click", (e) => { e.stopPropagation(); stepLightbox(-1); });
+lightboxNext.addEventListener("click", (e) => { e.stopPropagation(); stepLightbox(1); });
 
 document.addEventListener("keydown", (e) => {
   if (!lightbox.classList.contains("open")) return;
   if (e.key === "Escape") lightbox.classList.remove("open");
-  if (e.key === "ArrowRight" && lastFilteredPhotos.length > 0) openLightbox((currentLightboxIdx + 1) % lastFilteredPhotos.length);
-  if (e.key === "ArrowLeft" && lastFilteredPhotos.length > 0) openLightbox((currentLightboxIdx - 1 + lastFilteredPhotos.length) % lastFilteredPhotos.length);
+  if (e.key === "ArrowRight") stepLightbox(1);
+  if (e.key === "ArrowLeft") stepLightbox(-1);
 });
 
 lightboxClose.addEventListener("click", () => lightbox.classList.remove("open"));

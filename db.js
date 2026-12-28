@@ -165,6 +165,11 @@ try {
   if (!photoColumns.includes('event_year')) {
     db.exec('ALTER TABLE gallery_photos ADD COLUMN event_year INTEGER;');
   }
+  if (!photoColumns.includes('file_hash')) {
+    db.exec("ALTER TABLE gallery_photos ADD COLUMN file_hash TEXT DEFAULT '';");
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_gallery_album_id ON gallery_photos(album_id);');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_gallery_album_hash ON gallery_photos(album_id, file_hash);');
 } catch (e) {
   console.warn('Migration note (gallery_photos table):', e.message);
 }
@@ -337,8 +342,15 @@ const defaultSettings = [
   ['about_heading', 'More Than a Club. A Family.'],
   ['about_text', 'Rooted in Kumarghat, Subhas Sangha brings together devotion, tradition and service since 1979.'],
   ['club_phone', ''],
+  ['club_alt_phone', ''],
+  ['club_whatsapp', ''],
   ['club_email', ''],
   ['club_address', 'Subhas Sangha, Kumarghat, Unakoti District, Tripura, India'],
+  ['club_town', ''],
+  ['club_district', ''],
+  ['club_state', ''],
+  ['club_pin_code', ''],
+  ['google_maps_url', ''],
   ['upi_id', ''],
   ['upi_payee_name', 'Subhas Sangha Club Kumarghat'],
   ['qr_code_image', 'club-logo.png'],
