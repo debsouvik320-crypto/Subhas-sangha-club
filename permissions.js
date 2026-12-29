@@ -188,7 +188,6 @@
     'sec-meetings': ['meetings.read'],
     'sec-members': ['members.read'],
     'sec-activities': ['activities.read'],
-    'sec-blood-camp': ['blood_camps.read'],
     'sec-donations': ['donations.read'],
     'sec-finance': ['finance_ledger.read', 'finance.reports'],
     'sec-notices': ['notices.read'],

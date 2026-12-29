@@ -741,9 +741,6 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
       <div class="nav-item" data-section="sec-activities">
         <div class="nav-item-left"><span class="nav-icon">🌱</span> Community &amp; Welfare</div>
       </div>
-      <div class="nav-item" data-section="sec-blood-camp">
-        <div class="nav-item-left"><span class="nav-icon">🩸</span> Mega Blood Donation</div>
-      </div>
       <div class="nav-item" data-section="sec-donations">
         <div class="nav-item-left"><span class="nav-icon">💳</span> Donation Management</div>
         <span class="nav-badge warning" id="sideBadgeDonations">0</span>
@@ -875,11 +872,6 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
             <div class="stat-card-val" id="dashNoticeCount">0</div>
             <div class="stat-card-sub">Active circulars</div>
           </div>
-          <div class="stat-card" data-jump="sec-blood-camp">
-            <div class="stat-card-title">Mega Blood Camps</div>
-            <div class="stat-card-val" id="dashCampUnits" style="color:#ff8585">0</div>
-            <div class="stat-card-sub">Blood units collected</div>
-          </div>
           <div class="stat-card" data-jump="sec-gallery">
             <div class="stat-card-title">Gallery Photos</div>
             <div class="stat-card-val" id="dashPhotoCount">0</div>
@@ -896,7 +888,6 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
           <div class="panel-body" style="display:flex;gap:10px;flex-wrap:wrap">
             <button type="button" class="btn btn-teal" id="quickAddMemberBtn">+ Add Club Member</button>
             <button type="button" class="btn btn-outline" id="quickNewNoticeBtn">📌 Publish Notice</button>
-            <button type="button" class="btn btn-outline" id="quickNewBloodCampBtn">🩸 New Blood Camp</button>
             <button type="button" class="btn btn-outline" id="quickUploadPhotosBtn">🖼️ Upload Gallery Photos</button>
             <button type="button" class="btn btn-outline" id="quickDownloadBackupBtn">💾 Download Database Backup</button>
           </div>
@@ -999,15 +990,12 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
                 <option value="Deceased">Deceased</option>
                 <option value="Resigned">Resigned</option>
                 <option value="Expelled">Expelled</option>
-                <option value="Historical / Inactive">Historical / Inactive</option>
               </select>
               <select class="select-filter" id="memberCategoryFilter">
                 <option value="all">All Categories</option>
-                <option value="General">General</option>
-                <option value="Executive">Executive</option>
-                <option value="Life">Life</option>
-                <option value="Senior / Veteran">Senior / Veteran</option>
-                <option value="Youth">Youth</option>
+                <option value="General Member">General Member</option>
+                <option value="Student">Student</option>
+                <option value="Normal">Normal</option>
               </select>
             </div>
 
@@ -1019,6 +1007,7 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
                     <th>Full Name</th>
                     <th>Contact Phone</th>
                     <th>Category</th>
+                    <th>Document</th>
                     <th>Status</th>
                     <th>Join Year</th>
                     <th>Actions</th>
@@ -1059,66 +1048,6 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
                   </tr>
                 </thead>
                 <tbody id="activitiesTableBody">
-                  <!-- Loaded dynamically -->
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ====================================================================
-           SECTION 9: MEGA BLOOD DONATION CAMP
-           ==================================================================== -->
-      <section id="sec-blood-camp" class="admin-sec hidden">
-        <div class="panel">
-          <div class="panel-head">
-            <h3>🩸 Mega Voluntary Blood Donation Camp Management</h3>
-            <button type="button" class="btn btn-teal btn-sm" id="openAddCampModalBtn">+ Add Blood Camp</button>
-          </div>
-          <div class="panel-body">
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Camp Title</th>
-                    <th>Camp Date</th>
-                    <th>Location</th>
-                    <th>Medical Partner</th>
-                    <th>Units Collected</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="bloodCampsTableBody">
-                  <!-- Loaded dynamically -->
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        <!-- Confidential Blood Donors Registry -->
-        <div class="panel">
-          <div class="panel-head">
-            <h3>🔒 Confidential Voluntary Blood Donors Registry</h3>
-            <span style="font-size:12px;color:var(--teal)">Protected Donor Coordination (Separated from general membership)</span>
-          </div>
-          <div class="panel-body">
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Donor Name</th>
-                    <th>Blood Group</th>
-                    <th>Phone</th>
-                    <th>Email</th>
-                    <th>Last Donated</th>
-                    <th>Notes</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody id="bloodDonorsTableBody">
                   <!-- Loaded dynamically -->
                 </tbody>
               </table>
@@ -2014,163 +1943,24 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
            SECTION: MEMBERSHIP & PRICING MANAGEMENT
            ==================================================================== -->
       <section id="sec-pricing" class="admin-sec hidden">
-        <!-- Summary Cards -->
-        <div class="stats-grid-top" style="margin-bottom:20px">
-          <div class="stat-card">
-            <div class="stat-card-title">Currently Active Plans</div>
-            <div class="stat-card-val" id="pricingActiveCount" style="color:var(--success)">0</div>
-            <div class="stat-card-sub">Visible on public membership &amp; registration pages</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-card-title">Default / Primary Fee</div>
-            <div class="stat-card-val" id="pricingPrimaryFee" style="color:var(--gold)">—</div>
-            <div class="stat-card-sub" id="pricingPrimaryLabel">No active plan configured</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-card-title">Free Plans (₹0)</div>
-            <div class="stat-card-val" id="pricingFreeCount" style="color:var(--teal)">0</div>
-            <div class="stat-card-sub">Skip payment &amp; activate directly</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-card-title">Price Changes Logged</div>
-            <div class="stat-card-val" id="pricingHistoryCount" style="color:var(--ivory)">0</div>
-            <div class="stat-card-sub">Full audit history retained</div>
-          </div>
-        </div>
-
-        <!-- Add / Edit Membership Plan Form -->
-        <div class="panel" id="pricingFormPanel" style="margin-bottom:24px">
+        <!-- MEMBERSHIP ADMISSION FEE SETTINGS -->
+        <div class="panel" id="admissionFeesPanel" style="margin-bottom:24px;border-color:rgba(233,201,130,.45)">
           <div class="panel-head">
-            <div>
-              <h3 id="pricingFormTitle">🏷️ Create / Edit Membership Plan</h3>
-              <p style="font-size:12px;color:var(--muted);margin-top:2px">
-                Set any price in ₹ (enter <strong>0</strong> for free membership). Changes sync immediately across all public pages and backend payment validation.
-              </p>
-            </div>
-            <span class="reg-pill" style="margin:0;font-size:11px">Authorized Admin Only</span>
+            <h3>MEMBERSHIP ADMISSION FEE SETTINGS</h3>
           </div>
           <div class="panel-body">
-            <form id="membershipPlanForm">
-              <input type="hidden" id="editPlanId">
-              <div class="grid-3">
-                <div class="field">
-                  <label for="planName">Plan Name *</label>
-                  <input type="text" id="planName" required placeholder="e.g. Monthly, Yearly, Lifetime">
-                </div>
-                <div class="field">
-                  <label for="planCycle">Billing Cycle *</label>
-                  <select id="planCycle" required>
-                    <option value="Monthly">Monthly</option>
-                    <option value="Yearly" selected>Yearly</option>
-                    <option value="Lifetime">Lifetime</option>
-                    <option value="One-Time">One-Time</option>
-                    <option value="Free">Free</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="planPrice">Membership Fee (₹) *</label>
-                  <input type="number" id="planPrice" min="0" step="1" required placeholder="0 for free membership">
-                </div>
+            <form id="admissionFeesForm" style="max-width:520px">
+              <div class="field" style="margin-bottom:16px">
+                <label for="cfgStudentAdmFee">Student Membership Admission Fee (₹)</label>
+                <input type="number" id="cfgStudentAdmFee" min="0" step="1" required placeholder="Enter amount">
               </div>
-              <div class="grid-2">
-                <div class="field">
-                  <label for="planDesc">Plan Description</label>
-                  <textarea id="planDesc" rows="2" placeholder="Describe who this membership plan is for..."></textarea>
-                </div>
-                <div class="field">
-                  <label for="planBenefits">Benefits (one per line)</label>
-                  <textarea id="planBenefits" rows="2" placeholder="Voting rights&#10;Digital Member ID Card&#10;Event priority"></textarea>
-                </div>
+              <div class="field" style="margin-bottom:18px">
+                <label for="cfgNormalAdmFee">Normal Membership Admission Fee (₹)</label>
+                <input type="number" id="cfgNormalAdmFee" min="0" step="1" required placeholder="Enter amount">
               </div>
-              <div class="grid-2">
-                <div class="field">
-                  <label for="planChangeNote">Change Note (saved in price history)</label>
-                  <input type="text" id="planChangeNote" placeholder="e.g. Annual committee fee revision">
-                </div>
-                <div class="field" style="display:flex;gap:18px;align-items:center;padding-top:22px;flex-wrap:wrap">
-                  <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px">
-                    <input type="checkbox" id="planIsActive" checked style="width:auto">
-                    <span>Active (visible publicly)</span>
-                  </label>
-                  <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px">
-                    <input type="checkbox" id="planIsDefault" style="width:auto">
-                    <span>Set as Default Plan</span>
-                  </label>
-                  <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:var(--teal)">
-                    <input type="checkbox" id="planIsStudent" style="width:auto">
-                    <span>Student Membership Plan</span>
-                  </label>
-                </div>
-              </div>
-              <div id="studentConfigFields" class="hidden" style="margin:8px 0 14px;padding:14px;border-radius:10px;background:rgba(121,224,220,.06);border:1px solid rgba(121,224,220,.3)">
-                <div class="grid-2">
-                  <div class="field" style="margin-bottom:0">
-                    <label for="planStudentProof">Required Student Verification Document(s)</label>
-                    <input type="text" id="planStudentProof" placeholder="e.g. Student ID Card or Bonafide Certificate">
-                  </div>
-                  <div class="field" style="margin-bottom:0">
-                    <label for="planStudentEligibility">Student Eligibility Requirements</label>
-                    <input type="text" id="planStudentEligibility" placeholder="e.g. Valid proof of current enrollment required before approval.">
-                  </div>
-                </div>
-              </div>
-              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px">
-                <button type="submit" class="btn btn-teal" id="savePlanBtn">Save Changes</button>
-                <button type="button" class="btn btn-outline" id="cancelPlanEditBtn">Cancel</button>
-              </div>
-              <div id="pricingFormFeedback" style="display:none;margin-top:12px;padding:10px 14px;border-radius:8px;font-size:12.5px" role="status"></div>
+              <button type="submit" class="btn btn-teal" id="saveAdmissionFeesBtn">SAVE / UPDATE FEES</button>
+              <div id="admissionFeesFeedback" style="display:none;margin-top:12px;padding:10px 14px;border-radius:8px;font-size:12.5px" role="status"></div>
             </form>
-          </div>
-        </div>
-
-        <!-- Membership Plans Table -->
-        <div class="panel" style="margin-bottom:24px">
-          <div class="panel-head">
-            <h3>📋 Configured Membership Plans</h3>
-            <button type="button" class="btn btn-outline btn-sm" id="refreshPricingBtn">🔄 Refresh</button>
-          </div>
-          <div class="panel-body">
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Plan Name</th>
-                    <th>Cycle</th>
-                    <th>Active Fee</th>
-                    <th>Status</th>
-                    <th>Description / Benefits</th>
-                    <th>Last Updated</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="pricingPlansTableBody"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        <!-- Price Change History Log -->
-        <div class="panel" style="margin-bottom:24px">
-          <div class="panel-head">
-            <h3>🕒 Membership Price History Log</h3>
-            <span style="font-size:12px;color:var(--muted)">Immutable record of every fee update</span>
-          </div>
-          <div class="panel-body">
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Date &amp; Time</th>
-                    <th>Plan</th>
-                    <th>Previous Fee</th>
-                    <th>New Fee</th>
-                    <th>Updated By (Admin ID)</th>
-                    <th>Note</th>
-                  </tr>
-                </thead>
-                <tbody id="pricingHistoryTableBody"></tbody>
-              </table>
-            </div>
           </div>
         </div>
 
@@ -2636,7 +2426,7 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
         </div>
         <div class="field">
           <label for="mfOrigNo">Original Membership Serial Number</label>
-          <input type="text" id="mfOrigNo" placeholder="Historical receipt/serial">
+          <input type="text" id="mfOrigNo" placeholder="Original receipt/serial">
         </div>
       </div>
       <div class="grid-2">
@@ -2677,7 +2467,8 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
         <div class="field">
           <label for="mfCategory">Membership Category</label>
           <select id="mfCategory">
-            <option value="General">General</option>
+            <option value="General Member">General Member</option>
+            <option value="Normal">Normal</option>
             <option value="Student">Student</option>
           </select>
         </div>
@@ -2689,8 +2480,17 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
             <option value="Deceased">Deceased</option>
             <option value="Resigned">Resigned</option>
             <option value="Expelled">Expelled</option>
-            <option value="Historical / Inactive">Historical / Inactive</option>
           </select>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="mfIdType">Identity Document Type</label>
+          <input type="text" id="mfIdType" placeholder="e.g. MASKED_AADHAAR / PAN">
+        </div>
+        <div class="field">
+          <label for="mfIdNumber">Document Number</label>
+          <input type="text" id="mfIdNumber" placeholder="Document number (admin only)">
         </div>
       </div>
       <div class="field">
@@ -2822,61 +2622,6 @@ table.data-table tr:hover td { background: rgba(233,201,130,.03); }
         <textarea id="actDesc" rows="3" required></textarea>
       </div>
       <button type="submit" class="btn btn-teal btn-block">Save Activity ↗</button>
-    </form>
-  </div>
-</div>
-
-<!-- 6. Blood Camp Modal -->
-<div id="bloodCampModal" class="modal-overlay">
-  <div class="modal-card">
-    <div class="modal-head">
-      <h3 id="bloodCampModalTitle">Add Mega Blood Donation Camp</h3>
-      <button type="button" class="modal-close">&times;</button>
-    </div>
-    <form id="bloodCampSaveForm">
-      <input type="hidden" id="editBloodCampId">
-      <div class="field">
-        <label for="campTitle">Camp Title *</label>
-        <input type="text" id="campTitle" required>
-      </div>
-      <div class="grid-2">
-        <div class="field">
-          <label for="campDate">Camp Date *</label>
-          <input type="date" id="campDate" required>
-        </div>
-        <div class="field">
-          <label for="campLocation">Location *</label>
-          <input type="text" id="campLocation" value="Subhas Sangha Auditorium, Kumarghat" required>
-        </div>
-      </div>
-      <div class="field">
-        <label for="campOrganizer">Medical Partner / Organizer</label>
-        <input type="text" id="campOrganizer" value="Subhas Sangha Club in association with Unakoti District Hospital Blood Bank">
-      </div>
-      <div class="field">
-        <label for="campDesc">Camp Announcement &amp; Information</label>
-        <textarea id="campDesc" rows="3"></textarea>
-      </div>
-      <div class="grid-2">
-        <div class="field">
-          <label for="campUnits">Blood Units Collected</label>
-          <input type="number" id="campUnits" value="0">
-        </div>
-        <div class="field">
-          <label for="campStatus">Status</label>
-          <select id="campStatus">
-            <option value="Upcoming">Upcoming</option>
-            <option value="Completed">Completed</option>
-            <option value="Published">Published</option>
-            <option value="Archived">Archived</option>
-          </select>
-        </div>
-      </div>
-      <div class="field">
-        <label for="campNotes">Results / Summary Notes</label>
-        <textarea id="campNotes" rows="2" placeholder="Summary of donors felicitated, certificates, etc."></textarea>
-      </div>
-      <button type="submit" class="btn btn-teal btn-block">Save Mega Blood Camp ↗</button>
     </form>
   </div>
 </div>
@@ -3384,7 +3129,6 @@ let currentStats = null;
 let membersList = [];
 let pendingList = [];
 let activitiesList = [];
-let bloodCampsList = [];
 let noticesList = [];
 let donationsList = [];
 let galleryList = [];
@@ -3623,7 +3367,6 @@ function applyRbacUI(user) {
   const toggleBtn = (id, show) => { const b = document.getElementById(id); if (b) b.classList.toggle("hidden", !show); };
   toggleBtn("quickAddMemberBtn", canDo("members.write"));
   toggleBtn("quickNewNoticeBtn", canDo("notices.write") || canDo("notices.draft"));
-  toggleBtn("quickNewBloodCampBtn", canDo("blood_camps.write"));
   toggleBtn("quickUploadPhotosBtn", canDo("gallery.write") || canDo("gallery.draft"));
   toggleBtn("quickDownloadBackupBtn", canDo("backup.manage"));
   toggleBtn("viewAllAuditBtn", canDo("audit.read"));
@@ -3637,15 +3380,14 @@ function applyRbacUI(user) {
   toggleBtn("exportDonationsCsvBtn", canDo("donations.export"));
   toggleBtn("exportAuditCsvBtn", canDo("audit.export"));
   toggleBtn("openAddActivityModalBtn", canDo("activities.write") || canDo("activities.draft"));
-  toggleBtn("openAddCampModalBtn", canDo("blood_camps.write"));
   toggleBtn("openAddNoticeModalBtn", canDo("notices.write") || canDo("notices.draft"));
   toggleBtn("openUploadPhotosModalBtn", canDo("gallery.write") || canDo("gallery.draft"));
   toggleBtn("openAddAlbumModalBtn", canDo("gallery.write") || canDo("gallery.draft"));
   toggleBtn("openAddVideoModalBtn", canDo("videos.write") || canDo("videos.draft"));
   toggleBtn("openAddEventModalBtn", canDo("events.write") || canDo("events.draft"));
   toggleBtn("openAddPujaModalBtn", canDo("durga_puja.write") || canDo("durga_puja.draft"));
-  const pricingPanel = document.getElementById("pricingFormPanel");
-  if (pricingPanel) pricingPanel.classList.toggle("hidden", !canDo("pricing.manage"));
+  const admFeesPanel = document.getElementById("admissionFeesPanel");
+  if (admFeesPanel) admFeesPanel.classList.toggle("hidden", !canDo("pricing.manage"));
   const docFormEl = document.getElementById("identityDocForm");
   if (docFormEl) docFormEl.classList.toggle("hidden", !canDo("pricing.manage"));
 
@@ -3693,7 +3435,6 @@ async function loadAllData() {
   if (canDo("dashboard.view")) tasks.push(refreshDashboardStats());
   if (canDo("members.read")) tasks.push(loadMembers());
   if (canDo("activities.read")) tasks.push(loadActivities());
-  if (canDo("blood_camps.read")) tasks.push(loadBloodCamps());
   if (canDo("donations.read")) tasks.push(loadDonations());
   if (canDo("finance_ledger.read") || canDo("finance.reports")) tasks.push(loadFinanceLedger());
   if (canDo("meetings.read")) tasks.push(loadMeetings());
@@ -3726,7 +3467,6 @@ async function refreshDashboardStats() {
     document.getElementById("dashPendingCount").textContent = stats.members.pending;
     document.getElementById("dashNoticeCount").textContent = stats.notices.published;
     document.getElementById("dashPhotoCount").textContent = stats.galleryPhotos;
-    document.getElementById("dashCampUnits").textContent = `${stats.bloodCamps.unitsCollected} units`;
 
     document.getElementById("dashDonationsVerified").textContent = `₹${(stats.donations.verifiedAmount || 0).toLocaleString('en-IN')}`;
     document.getElementById("dashDonationsCount").textContent = `${stats.donations.verifiedCount} verified`;
@@ -3761,19 +3501,23 @@ function renderMembersTable(list) {
   const tbody = document.getElementById("membersTableBody");
   tbody.innerHTML = "";
   if (!list || list.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px">No members added yet.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:24px">No members added yet.</td></tr>`;
     return;
   }
 
   list.forEach(m => {
     const tr = document.createElement("tr");
     const badgeClass = getStatusBadgeClass(m.status);
+    const docCell = (m.id_type || m.id_number || m.id_document_url)
+      ? `<small>${escapeHtml(m.id_type || 'Doc')}${m.id_number ? ` · ${escapeHtml(m.id_number)}` : ''}</small>${m.id_document_url ? `<br><a href="${escapeHtml(ClubAPI.resolveAssetUrl(m.id_document_url))}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);font-size:11px;text-decoration:underline">View Doc</a>` : ''}`
+      : `<span style="color:var(--muted)">—</span>`;
 
     tr.innerHTML = `
       <td><strong style="color:var(--gold);font-family:monospace">${escapeHtml(m.member_id)}</strong></td>
       <td><strong>${escapeHtml(m.full_name)}</strong></td>
       <td>${escapeHtml(m.phone || 'N/A')}</td>
       <td>${escapeHtml(m.category || 'General')}</td>
+      <td>${docCell}</td>
       <td><span class="badge ${badgeClass}">${escapeHtml(m.status)}</span></td>
       <td>${escapeHtml(m.year_of_joining || '—')}</td>
       <td>
@@ -3826,61 +3570,6 @@ async function loadActivities() {
     });
   } catch (err) {
     tbody.innerHTML = `<tr><td colspan="6" style="color:var(--muted);text-align:center">Error loading activities: ${err.message}</td></tr>`;
-  }
-}
-
-// 4. Blood Camps Loader
-async function loadBloodCamps() {
-  const tbody = document.getElementById("bloodCampsTableBody");
-  const donorsTbody = document.getElementById("bloodDonorsTableBody");
-  try {
-    bloodCampsList = await ClubAPI.getBloodCamps();
-    tbody.innerHTML = "";
-    if (!bloodCampsList || bloodCampsList.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px">No blood donation camps recorded yet.</td></tr>`;
-    } else {
-      bloodCampsList.forEach(c => {
-        const tr = document.createElement("tr");
-        tr.innerHTML = `
-          <td><strong>${escapeHtml(c.title)}</strong></td>
-          <td>${escapeHtml(c.camp_date)}</td>
-          <td>${escapeHtml(c.location)}</td>
-          <td>${escapeHtml(c.organizer_info || '—')}</td>
-          <td><strong style="color:#ff8585">${c.blood_units_collected || 0} units</strong></td>
-          <td><span class="badge ${c.status === 'Completed' ? 'badge-active' : 'badge-pending'}">${escapeHtml(c.status)}</span></td>
-          <td>
-            <div class="action-btns">
-              <button type="button" class="btn-act" onclick="editBloodCamp('${c.id}')">Edit / Results</button>
-              <button type="button" class="btn-act btn-act-danger" onclick="deleteBloodCamp('${c.id}')">Delete</button>
-            </div>
-          </td>
-        `;
-        tbody.appendChild(tr);
-      });
-    }
-
-    // Donors registry
-    const donors = await ClubAPI.getBloodDonors();
-    donorsTbody.innerHTML = "";
-    if (!donors || donors.length === 0) {
-      donorsTbody.innerHTML = `<tr><td colspan="7" style="color:var(--muted);text-align:center">No voluntary donors registered yet.</td></tr>`;
-    } else {
-      donors.forEach(d => {
-        const tr = document.createElement("tr");
-        tr.innerHTML = `
-          <td><strong>${d.donor_name}</strong></td>
-          <td><span class="badge badge-active">${d.blood_group}</span></td>
-          <td>${d.phone}</td>
-          <td>${d.email || 'N/A'}</td>
-          <td>${d.last_donation_date || 'First-time donor'}</td>
-          <td>${d.medical_notes || 'None'}</td>
-          <td>${d.status}</td>
-        `;
-        donorsTbody.appendChild(tr);
-      });
-    }
-  } catch (err) {
-    console.warn("Blood camps error:", err);
   }
 }
 
@@ -5158,133 +4847,25 @@ async function deleteFinanceTx(id) {
   catch (err) { alert("Error: " + err.message); }
 }
 
-// Membership & Pricing Management Loader & CRUD
-let membershipPlansList = [];
+// Membership Admission Fee Settings Loader (Student & Normal ONLY)
 async function loadMembershipPricing() {
-  const tbody = document.getElementById("pricingPlansTableBody");
-  const histTbody = document.getElementById("pricingHistoryTableBody");
-  if (!tbody) return;
-  const canManage = canDo("pricing.manage");
   try {
-    const [plans, history] = await Promise.all([
-      ClubAPI.getMembershipPlans(true),
-      ClubAPI.getMembershipPriceHistory()
-    ]);
-    membershipPlansList = Array.isArray(plans) ? plans : [];
-    const activePlans = membershipPlansList.filter(p => p.is_active);
-    const freePlans = activePlans.filter(p => Number(p.price) === 0);
-    const primary = activePlans.find(p => p.is_default) || activePlans[0] || null;
-
-    const elAc = document.getElementById("pricingActiveCount"); if (elAc) elAc.textContent = activePlans.length;
-    const elFc = document.getElementById("pricingFreeCount"); if (elFc) elFc.textContent = freePlans.length;
-    const elHc = document.getElementById("pricingHistoryCount"); if (elHc) elHc.textContent = (history || []).length;
-    const elPf = document.getElementById("pricingPrimaryFee");
-    const elPl = document.getElementById("pricingPrimaryLabel");
-    if (elPf) elPf.textContent = primary ? (Number(primary.price) === 0 ? "FREE (₹0)" : `₹${Number(primary.price).toLocaleString('en-IN')}`) : "—";
-    if (elPl) elPl.textContent = primary ? `${primary.name} (${primary.billing_cycle})` : "No active plan configured";
-
-    tbody.innerHTML = "";
-    if (!membershipPlansList.length) {
-      tbody.innerHTML = `<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px">No membership plans created yet. Use the form above to add a plan (Monthly, Yearly, Lifetime, or ₹0 Free).</td></tr>`;
-    } else {
-      membershipPlansList.forEach(p => {
-        const isFree = Number(p.price) === 0;
-        const tr = document.createElement("tr");
-        const benPreview = (p.benefits || "").split(/\r?\n/).filter(Boolean).slice(0, 2).join(" · ");
-        tr.innerHTML = `
-          <td><strong>${escapeHtml(p.name)}</strong>${p.is_default ? ' <span class="badge badge-pending" style="margin-left:4px">Default</span>' : ''}${p.is_student_plan ? ' <span class="badge badge-verified" style="margin-left:4px">Student</span>' : ''}</td>
-          <td><span class="badge badge-historical">${escapeHtml(p.billing_cycle)}</span></td>
-          <td><strong style="color:${isFree ? 'var(--teal)' : 'var(--gold)'};font-size:14px">${isFree ? 'FREE (₹0)' : '₹' + Number(p.price).toLocaleString('en-IN')}</strong></td>
-          <td><span class="badge ${p.is_active ? 'badge-active' : 'badge-expelled'}">${p.is_active ? 'Active' : 'Inactive'}</span></td>
-          <td style="max-width:240px;font-size:12px;color:var(--muted)">${escapeHtml(p.description || '')}${benPreview ? `<br><small style="color:var(--ivory)">${escapeHtml(benPreview)}</small>` : ''}</td>
-          <td><small style="color:var(--muted)">${escapeHtml(p.updated_by_email || '—')}<br>${escapeHtml((p.updated_at || '').slice(0, 16))}</small></td>
-          <td>${canManage ? `<div class="action-btns">
-            <button type="button" class="btn-act" onclick="editMembershipPlan(${p.id})">Edit</button>
-            <button type="button" class="btn-act" onclick="toggleMembershipPlanActive(${p.id}, ${p.is_active ? 0 : 1})">${p.is_active ? 'Deactivate' : 'Activate'}</button>
-            <button type="button" class="btn-act btn-act-danger" onclick="deleteMembershipPlanItem(${p.id})">Delete</button>
-          </div>` : '<span style="color:var(--muted)">Read-only</span>'}</td>`;
-        tbody.appendChild(tr);
-      });
-    }
-
-    if (histTbody) {
-      histTbody.innerHTML = "";
-      if (!history || !history.length) {
-        histTbody.innerHTML = `<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:24px">No price changes recorded yet.</td></tr>`;
-      } else {
-        history.forEach(h => {
-          const tr = document.createElement("tr");
-          tr.innerHTML = `
-            <td><code style="font-size:11px">${escapeHtml(h.changed_at)}</code></td>
-            <td><strong>${escapeHtml(h.plan_name)}</strong></td>
-            <td>${h.old_price === null || h.old_price === undefined ? '<span style="color:var(--muted)">Initial</span>' : `₹${Number(h.old_price).toLocaleString('en-IN')}`}</td>
-            <td><strong style="color:var(--gold)">₹${Number(h.new_price).toLocaleString('en-IN')}</strong></td>
-            <td><small>${escapeHtml(h.admin_email)} <code style="color:var(--teal)">(ID #${h.admin_id})</code></small></td>
-            <td style="font-size:12px;color:var(--muted)">${escapeHtml(h.change_note || '')}</td>`;
-          histTbody.appendChild(tr);
-        });
-      }
-    }
+    const admFees = await ClubAPI.getAdmissionFees(true);
+    const sf = document.getElementById("cfgStudentAdmFee");
+    const nf = document.getElementById("cfgNormalAdmFee");
+    if (sf && admFees && admFees.student) sf.value = admFees.student.amount;
+    if (nf && admFees && admFees.normal) nf.value = admFees.normal.amount;
     loadIdentityDocumentsAdmin();
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px">Unable to load pricing plans: ${escapeHtml(err.message)}</td></tr>`;
+    const fb = document.getElementById("admissionFeesFeedback");
+    if (fb) {
+      fb.style.display = "block";
+      fb.style.background = "rgba(231,76,60,.12)";
+      fb.style.border = "1px solid rgba(231,76,60,.4)";
+      fb.style.color = "#ff8585";
+      fb.textContent = "Unable to load admission fee settings: " + err.message;
+    }
   }
-}
-
-function editMembershipPlan(id) {
-  const p = membershipPlansList.find(x => x.id === id);
-  if (!p) return;
-  document.getElementById("pricingFormTitle").textContent = `✏️ Edit Plan: ${p.name}`;
-  document.getElementById("editPlanId").value = p.id;
-  document.getElementById("planName").value = p.name || "";
-  document.getElementById("planCycle").value = p.billing_cycle || "Yearly";
-  document.getElementById("planPrice").value = p.price;
-  document.getElementById("planDesc").value = p.description || "";
-  document.getElementById("planBenefits").value = p.benefits || "";
-  document.getElementById("planChangeNote").value = "";
-  document.getElementById("planIsActive").checked = !!p.is_active;
-  document.getElementById("planIsDefault").checked = !!p.is_default;
-  const stChk = document.getElementById("planIsStudent");
-  if (stChk) stChk.checked = !!p.is_student_plan;
-  const stFields = document.getElementById("studentConfigFields");
-  if (stFields) stFields.classList.toggle("hidden", !p.is_student_plan);
-  const stProof = document.getElementById("planStudentProof");
-  if (stProof) stProof.value = p.student_proof_label || "";
-  const stElig = document.getElementById("planStudentEligibility");
-  if (stElig) stElig.value = p.student_eligibility_note || "";
-  document.getElementById("pricingFormPanel").scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-function resetMembershipPlanForm() {
-  const form = document.getElementById("membershipPlanForm");
-  if (form) form.reset();
-  document.getElementById("editPlanId").value = "";
-  document.getElementById("planIsActive").checked = true;
-  document.getElementById("planIsDefault").checked = false;
-  const stChk = document.getElementById("planIsStudent");
-  if (stChk) stChk.checked = false;
-  const stFields = document.getElementById("studentConfigFields");
-  if (stFields) stFields.classList.add("hidden");
-  document.getElementById("pricingFormTitle").textContent = "🏷️ Create / Edit Membership Plan";
-}
-
-async function toggleMembershipPlanActive(id, newActive) {
-  try {
-    await ClubAPI.updateMembershipPlan(id, { is_active: !!newActive });
-    loadMembershipPricing();
-    if (canDo("audit.read")) loadAuditLogs();
-  } catch (err) { alert("Error: " + err.message); }
-}
-
-async function deleteMembershipPlanItem(id) {
-  const p = membershipPlansList.find(x => x.id === id);
-  if (!confirm(`Delete membership plan "${p ? p.name : id}" and its price history?`)) return;
-  try {
-    await ClubAPI.deleteMembershipPlan(id);
-    if (String(document.getElementById("editPlanId").value) === String(id)) resetMembershipPlanForm();
-    loadMembershipPricing();
-    if (canDo("audit.read")) loadAuditLogs();
-  } catch (err) { alert("Error: " + err.message); }
 }
 
 // Membership Document Management (Identity Verification — Section 03)
@@ -5547,7 +5128,6 @@ function setupNavigation() {
   // Quick launch buttons
   document.getElementById("quickAddMemberBtn").addEventListener("click", () => openAddMemberModal());
   document.getElementById("quickNewNoticeBtn").addEventListener("click", () => openAddNoticeModal());
-  document.getElementById("quickNewBloodCampBtn").addEventListener("click", () => openAddCampModal());
   document.getElementById("quickUploadPhotosBtn").addEventListener("click", () => openUploadPhotosModal());
   document.getElementById("viewAllAuditBtn").addEventListener("click", () => switchSection("sec-audit-logs"));
 
@@ -6244,50 +5824,35 @@ function setupNavigation() {
     });
   }
 
-  // Membership & Pricing Management Form Handlers
-  const planForm = document.getElementById("membershipPlanForm");
-  if (planForm) {
-    planForm.addEventListener("submit", async (e) => {
+  // One-Time Admission Fees Form (Student & Normal)
+  const admFeesForm = document.getElementById("admissionFeesForm");
+  if (admFeesForm) {
+    admFeesForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const fb = document.getElementById("pricingFormFeedback");
-      const btn = document.getElementById("savePlanBtn");
-      const id = document.getElementById("editPlanId").value;
-      const payload = {
-        name: document.getElementById("planName").value.trim(),
-        billing_cycle: document.getElementById("planCycle").value,
-        price: Number(document.getElementById("planPrice").value),
-        description: document.getElementById("planDesc").value.trim(),
-        benefits: document.getElementById("planBenefits").value.trim(),
-        change_note: document.getElementById("planChangeNote").value.trim(),
-        is_active: document.getElementById("planIsActive").checked,
-        is_default: document.getElementById("planIsDefault").checked,
-        is_student_plan: !!(document.getElementById("planIsStudent") && document.getElementById("planIsStudent").checked),
-        student_proof_label: (document.getElementById("planStudentProof") ? document.getElementById("planStudentProof").value.trim() : ""),
-        student_eligibility_note: (document.getElementById("planStudentEligibility") ? document.getElementById("planStudentEligibility").value.trim() : "")
-      };
-      if (isNaN(payload.price) || payload.price < 0) {
+      const fb = document.getElementById("admissionFeesFeedback");
+      const btn = document.getElementById("saveAdmissionFeesBtn");
+      const student_admission_fee = Number(document.getElementById("cfgStudentAdmFee").value);
+      const normal_admission_fee = Number(document.getElementById("cfgNormalAdmFee").value);
+      if (isNaN(student_admission_fee) || student_admission_fee < 0 || isNaN(normal_admission_fee) || normal_admission_fee < 0) {
         if (fb) {
           fb.style.display = "block";
           fb.style.background = "rgba(231,76,60,.12)";
           fb.style.border = "1px solid rgba(231,76,60,.4)";
           fb.style.color = "#ff8585";
-          fb.textContent = "Please enter a valid fee of ₹0 or higher.";
+          fb.textContent = "Please enter valid non-negative amounts (₹0 or higher).";
         }
         return;
       }
       if (btn) { btn.disabled = true; btn.textContent = "Saving..."; }
       try {
-        const res = id
-          ? await ClubAPI.updateMembershipPlan(id, payload)
-          : await ClubAPI.createMembershipPlan(payload);
+        const res = await ClubAPI.updateAdmissionFees({ student_admission_fee, normal_admission_fee });
         if (fb) {
           fb.style.display = "block";
           fb.style.background = "rgba(46,204,113,.12)";
           fb.style.border = "1px solid rgba(46,204,113,.4)";
           fb.style.color = "#2ecc71";
-          fb.textContent = "✓ " + (res.message || "Membership pricing saved and synced live across the site!");
+          fb.textContent = "✓ " + (res.message || "Admission fees saved successfully!");
         }
-        resetMembershipPlanForm();
         loadMembershipPricing();
         if (canDo("audit.read")) loadAuditLogs();
       } catch (err) {
@@ -6299,25 +5864,8 @@ function setupNavigation() {
           fb.textContent = "✕ " + err.message;
         }
       } finally {
-        if (btn) { btn.disabled = false; btn.textContent = "Save Changes"; }
+        if (btn) { btn.disabled = false; btn.textContent = "SAVE / UPDATE FEES"; }
       }
-    });
-  }
-  const cancelPlanBtn = document.getElementById("cancelPlanEditBtn");
-  if (cancelPlanBtn) {
-    cancelPlanBtn.addEventListener("click", () => {
-      resetMembershipPlanForm();
-      const fb = document.getElementById("pricingFormFeedback");
-      if (fb) fb.style.display = "none";
-    });
-  }
-  const refreshPricingBtn = document.getElementById("refreshPricingBtn");
-  if (refreshPricingBtn) refreshPricingBtn.addEventListener("click", loadMembershipPricing);
-  const planIsStudentChk = document.getElementById("planIsStudent");
-  if (planIsStudentChk) {
-    planIsStudentChk.addEventListener("change", () => {
-      const f = document.getElementById("studentConfigFields");
-      if (f) f.classList.toggle("hidden", !planIsStudentChk.checked);
     });
   }
 
@@ -6509,7 +6057,7 @@ function setupNavigation() {
         (m.phone && m.phone.includes(q)) ||
         (m.original_membership_no && m.original_membership_no.toLowerCase().includes(q));
       const matchesSt = st === 'all' || m.status === st;
-      const matchesCat = cat === 'all' || m.category === cat;
+      const matchesCat = cat === 'all' || m.category === cat || (cat === 'General Member' && (m.category === 'General' || m.category === 'General Member'));
       return matchesQ && matchesSt && matchesCat;
     });
 
@@ -6678,6 +6226,8 @@ function setupModals() {
       category: document.getElementById("mfCategory").value,
       status: document.getElementById("mfStatus").value,
       present_address: document.getElementById("mfPresentAddress").value.trim(),
+      id_type: document.getElementById("mfIdType") ? document.getElementById("mfIdType").value.trim() : "",
+      id_number: document.getElementById("mfIdNumber") ? document.getElementById("mfIdNumber").value.trim().toUpperCase() : "",
       notes: document.getElementById("mfNotes").value.trim()
     };
 
@@ -6812,36 +6362,6 @@ function setupModals() {
       }
       document.getElementById("activityModal").classList.remove("open");
       loadActivities();
-    } catch (err) {
-      alert("Error: " + err.message);
-    }
-  });
-
-  // 6. Blood Camp Form
-  document.getElementById("openAddCampModalBtn").addEventListener("click", openAddCampModal);
-  document.getElementById("bloodCampSaveForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const id = document.getElementById("editBloodCampId").value;
-    const payload = {
-      title: document.getElementById("campTitle").value.trim(),
-      camp_date: document.getElementById("campDate").value,
-      location: document.getElementById("campLocation").value.trim(),
-      organizer_info: document.getElementById("campOrganizer").value.trim(),
-      description: document.getElementById("campDesc").value.trim(),
-      blood_units_collected: parseInt(document.getElementById("campUnits").value, 10) || 0,
-      status: document.getElementById("campStatus").value,
-      summary_notes: document.getElementById("campNotes").value.trim()
-    };
-
-    try {
-      if (id) {
-        await ClubAPI.updateBloodCamp(id, payload);
-      } else {
-        await ClubAPI.createBloodCamp(payload);
-      }
-      document.getElementById("bloodCampModal").classList.remove("open");
-      loadBloodCamps();
-      refreshDashboardStats();
     } catch (err) {
       alert("Error: " + err.message);
     }
@@ -7487,14 +7007,6 @@ function openAddNoticeModal() {
   document.getElementById("noticeModal").classList.add("open");
 }
 
-function openAddCampModal() {
-  document.getElementById("editBloodCampId").value = "";
-  document.getElementById("bloodCampSaveForm").reset();
-  document.getElementById("campDate").value = new Date().toISOString().split('T')[0];
-  document.getElementById("bloodCampModalTitle").textContent = "Add Mega Blood Donation Camp";
-  document.getElementById("bloodCampModal").classList.add("open");
-}
-
 function openUploadPhotosModal() {
   document.getElementById("galleryUploadForm").reset();
   populateAlbumSelects();
@@ -7529,9 +7041,11 @@ function editMemberDetails(id) {
   document.getElementById("mfEmail").value = m.email || '';
   document.getElementById("mfBlood").value = m.blood_group || '';
   document.getElementById("mfYear").value = m.year_of_joining || '1979';
-  document.getElementById("mfCategory").value = m.category || 'General';
+  document.getElementById("mfCategory").value = (m.category === 'General' || !m.category) ? 'General Member' : m.category;
   document.getElementById("mfStatus").value = m.status || 'Active';
   document.getElementById("mfPresentAddress").value = m.present_address || '';
+  if (document.getElementById("mfIdType")) document.getElementById("mfIdType").value = m.id_type || '';
+  if (document.getElementById("mfIdNumber")) document.getElementById("mfIdNumber").value = m.id_number || '';
   document.getElementById("mfNotes").value = m.notes || '';
 
   document.getElementById("memberFormModal").classList.add("open");
@@ -7583,12 +7097,57 @@ function viewMemberProfile(id) {
       ${m.resignation_date ? `<strong>Resignation Date:</strong> ${escapeHtml(m.resignation_date)} (${escapeHtml(m.resignation_reason || '')})<br>` : ''}
       ${m.expulsion_date ? `<strong>Expulsion Date:</strong> ${escapeHtml(m.expulsion_date)} (${escapeHtml(m.expulsion_reason || '')})<br>` : ''}
     </div>
+    <div style="margin-top:14px;padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:rgba(6,20,38,.55)">
+      <strong style="color:var(--gold);font-size:12.5px">🪪 Identity Verification Document (Admin Only)</strong><br>
+      <div style="font-size:12px;margin-top:6px">
+        Type: <strong>${escapeHtml(m.id_type || 'Not provided')}</strong> ·
+        Number: <code style="color:var(--teal)">${escapeHtml(m.id_number || 'Not provided')}</code>
+        ${m.id_document_url ? ` · <a href="${escapeHtml(ClubAPI.resolveAssetUrl(m.id_document_url))}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);text-decoration:underline;font-weight:700">View Uploaded Document ↗</a>` : ' · <span style="color:var(--muted)">No file uploaded</span>'}
+      </div>
+      ${canDo('members.write') ? `
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">
+        <input type="file" id="profileDocFile_${m.id}" accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf" style="font-size:11px;max-width:240px">
+        <button type="button" class="btn-act btn-act-success" onclick="uploadMemberProfileDoc(${m.id})">Upload / Replace</button>
+        ${m.id_document_url ? `<button type="button" class="btn-act btn-act-danger" onclick="deleteMemberProfileDoc(${m.id})">Remove Doc</button>` : ''}
+      </div>` : ''}
+    </div>
     <div style="text-align:right;margin-top:14px">
       <button type="button" class="btn btn-teal btn-sm" onclick="window.print()">🖨 Print Digital Card</button>
     </div>
   `;
 
   document.getElementById("memberProfileModal").classList.add("open");
+}
+
+async function uploadMemberProfileDoc(memberId) {
+  const input = document.getElementById(`profileDocFile_${memberId}`);
+  const file = input && input.files && input.files[0];
+  if (!file) { alert("Please select a PDF, JPG, JPEG, or PNG file first."); return; }
+  const m = membersList.find(item => item.id == memberId);
+  const fd = new FormData();
+  fd.append("idDocument", file);
+  if (m && m.id_type) fd.append("id_type", m.id_type);
+  if (m && m.id_number) fd.append("id_number", m.id_number);
+  try {
+    const res = await ClubAPI.uploadMemberDocument(memberId, fd);
+    alert(res.message || "Document saved securely.");
+    await loadMembers();
+    viewMemberProfile(memberId);
+  } catch (err) {
+    alert("Upload failed: " + err.message);
+  }
+}
+
+async function deleteMemberProfileDoc(memberId) {
+  if (!confirm("Remove the uploaded identity document from this member profile?")) return;
+  try {
+    const res = await ClubAPI.deleteMemberDocument(memberId);
+    alert(res.message || "Document removed.");
+    await loadMembers();
+    viewMemberProfile(memberId);
+  } catch (err) {
+    alert("Delete failed: " + err.message);
+  }
 }
 
 // Authenticated Blob Download Helper (passes Bearer token for protected exports & DB backups)
@@ -7839,33 +7398,6 @@ async function deleteActivity(id) {
   }
 }
 
-function editBloodCamp(id) {
-  const c = bloodCampsList.find(item => item.id == id);
-  if (!c) return;
-  document.getElementById("editBloodCampId").value = c.id;
-  document.getElementById("campTitle").value = c.title;
-  document.getElementById("campDate").value = c.camp_date;
-  document.getElementById("campLocation").value = c.location;
-  document.getElementById("campOrganizer").value = c.organizer_info || '';
-  document.getElementById("campDesc").value = c.description || '';
-  document.getElementById("campUnits").value = c.blood_units_collected || 0;
-  document.getElementById("campStatus").value = c.status || 'Upcoming';
-  document.getElementById("campNotes").value = c.summary_notes || '';
-  document.getElementById("bloodCampModalTitle").textContent = "Edit Blood Camp Results";
-  document.getElementById("bloodCampModal").classList.add("open");
-}
-
-async function deleteBloodCamp(id) {
-  if (!confirm("Delete this Mega Blood Donation Camp record?")) return;
-  try {
-    await ClubAPI.deleteBloodCamp(id);
-    loadBloodCamps();
-    refreshDashboardStats();
-  } catch (err) {
-    alert("Error: " + err.message);
-  }
-}
-
 async function deleteGalleryPhoto(id) {
   if (!confirm("Delete this photograph from the club gallery?")) return;
   try {
@@ -8063,11 +7595,20 @@ async function loadAdmissionsAdmin() {
         ? `<br><span class="badge badge-verified" style="margin-top:4px">Student · ${escapeHtml(a.student_verification_status || 'Pending Review')}</span><br><small style="color:var(--muted)">${escapeHtml(a.student_institution || '')} · ${escapeHtml(a.student_proof_type || '')} ${escapeHtml(a.student_proof_number || '')}${a.student_proof_url ? ` · <a href="${escapeHtml(ClubAPI.resolveAssetUrl(a.student_proof_url))}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);text-decoration:underline">View Proof</a>` : ''}</small>`
         : '';
       const needsStudentVerify = a.is_student && a.student_verification_status !== 'Verified';
+      const isRenewal = a.payment_type === 'renewal';
+      const admAmt = Number(a.admission_fee_amount || 0);
+      const memAmt = Number(a.membership_fee_amount || a.fee || 0);
+      const typeBadge = isRenewal
+        ? `<span class="badge badge-verified" style="margin-bottom:3px">Yearly Renewal ${escapeHtml(a.renewal_year || '')}</span><br>`
+        : `<span class="badge badge-historical" style="margin-bottom:3px">Initial Admission</span><br>`;
+      const feeSummary = isRenewal
+        ? `Yearly Only: ₹${memAmt} <small style="color:#2ecc71">(Adm Fee ₹0)</small>`
+        : `One-Time Admission Fee: <strong>₹${Number(a.fee || 0)}</strong>`;
       tr.innerHTML = `
-        <td><code style="color:var(--gold)">${escapeHtml(a.id)}</code>${a.assigned_member_id && a.status === 'Approved' ? `<br><small style="color:#2ecc71;font-family:monospace">ID: ${escapeHtml(a.assigned_member_id)}</small>` : ''}</td>
+        <td><code style="color:var(--gold)">${escapeHtml(a.id)}</code>${isRenewal && a.member_id ? `<br><small style="color:var(--teal);font-family:monospace">${escapeHtml(a.member_id)}</small>` : (a.assigned_member_id && a.status === 'Approved' ? `<br><small style="color:#2ecc71;font-family:monospace">ID: ${escapeHtml(a.assigned_member_id)}</small>` : '')}</td>
         <td><strong>${escapeHtml(a.full_name)}</strong><br><small style="color:var(--muted)">${escapeHtml(a.email || '')}</small></td>
         <td>${escapeHtml(a.phone)}</td>
-        <td>${escapeHtml(a.type)} (₹${Number(a.fee || 0)})${studentMeta}</td>
+        <td>${typeBadge}${escapeHtml(a.type)}<br>${feeSummary}${studentMeta}</td>
         <td>${escapeHtml(a.payment_status || '')} (${escapeHtml(a.transaction_id || 'N/A')})${a.payment_proof_url ? `<br><a href="${escapeHtml(ClubAPI.resolveAssetUrl(a.payment_proof_url))}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);font-size:11px;text-decoration:underline">View Payment Proof</a>` : ''}</td>
         <td><span class="badge ${a.status === 'Approved' ? 'badge-active' : (a.status === 'Rejected' ? 'badge-expelled' : 'badge-pending')}">${escapeHtml(a.status)}</span></td>
         <td><div class="action-btns">
@@ -8096,7 +7637,9 @@ async function updateAdmission(id, status) {
   if (!confirm(`Mark application ${id} as ${status}?`)) return;
   try {
     const res = await ClubAPI.updateAdmissionStatus(id, status);
-    alert(res.member_id ? `Approved! Active member created: ${res.member_id}` : `Application marked as ${status}.`);
+    alert(res.payment_type === 'renewal' && status === 'Approved'
+      ? `Yearly renewal approved for ${res.member_id}! (Admission Fee NOT charged again.)`
+      : (res.member_id ? `Approved! Active member created: ${res.member_id}` : `Application marked as ${status}.`));
     loadAdmissionsAdmin(); loadMembers(); refreshDashboardStats(); loadAuditLogs();
   } catch (err) { alert("Error: " + err.message); }
 }

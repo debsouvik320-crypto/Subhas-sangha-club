@@ -146,7 +146,42 @@ input.mono { font-family: 'JetBrains Mono', monospace; text-transform: uppercase
         <div class="detail-row"><span>Validity</span><strong id="detValidity">—</strong></div>
         <div class="detail-row"><span>ID Assigned</span><strong id="detAssignedAt">—</strong></div>
         <div class="detail-row"><span>Approved Date</span><strong id="detApprovedAt">—</strong></div>
+        <div class="detail-row"><span>Admission Fee (One-Time)</span><span id="detAdmissionPaid" class="badge">—</span></div>
       </div>
+    </div>
+
+    <!-- Yearly Membership Renewal (Yearly Fee Only — NEVER charges Admission Fee again!) -->
+    <div class="card no-print" id="renewalCard" style="display:none">
+      <h3 style="font:700 16px 'Cinzel',serif;color:var(--gold);margin-bottom:10px">Yearly Membership Renewal</h3>
+      <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px">
+        The One-Time Admission Fee is paid only once during initial admission and is <strong>never charged again</strong> during yearly renewals.
+      </p>
+      <div class="detail-row"><span>Renewal Year</span><strong id="renYear">—</strong></div>
+      <div class="detail-row"><span>Plan</span><strong id="renPlanName">—</strong></div>
+      <div class="detail-row"><span>Admission Fee (One-Time)</span><strong style="color:#2ecc71">₹0 (Not Charged on Renewal)</strong></div>
+      <div class="detail-row"><span>Yearly Membership Fee Payable</span><strong id="renYearlyFee" style="color:var(--gold);font-size:18px">—</strong></div>
+      <div id="renExistingNote" style="display:none;margin-top:12px;padding:12px;border-radius:9px;background:rgba(121,224,220,.08);border:1px solid rgba(121,224,220,.35);color:var(--teal);font-size:13px"></div>
+      <form id="memberRenewalForm" style="display:none;margin-top:16px">
+        <div style="text-align:center;margin-bottom:14px">
+          <div style="background:#fff;display:inline-block;padding:10px;border-radius:10px">
+            <img src="club-logo.png" id="renQrCode" alt="Official Club UPI QR Code" style="width:140px;height:140px;object-fit:contain;display:block">
+          </div>
+          <div style="font-size:12px;color:var(--muted);margin-top:6px">UPI ID: <code id="renUpiId" style="color:var(--teal)">Not configured</code></div>
+          <a id="renPayLink" href="#" target="_blank" rel="noopener noreferrer" class="btn" style="margin-top:10px">Pay Yearly Renewal via UPI</a>
+        </div>
+        <div class="lookup-grid">
+          <div>
+            <label for="renTxId">UPI Transaction ID / UTR</label>
+            <input id="renTxId" class="mono" type="text" maxlength="100" required placeholder="Enter 12-digit UTR">
+          </div>
+          <div>
+            <label for="renPayMethod">Payment Method</label>
+            <input id="renPayMethod" type="text" value="UPI" readonly>
+          </div>
+          <button type="submit" class="btn btn-teal" id="renSubmitBtn">Submit Renewal</button>
+        </div>
+      </form>
+      <div id="renMessage" class="error-box" style="margin-top:12px"></div>
     </div>
 
     <!-- Digital Membership Card -->
@@ -184,14 +219,30 @@ input.mono { font-family: 'JetBrains Mono', monospace; text-transform: uppercase
 <script src="api.js"></script>
 <script>
 let currentMemberId = "";
+let currentMemberPhone = "";
+let currentRenewalInfo = null;
+let renewalUpiId = "";
+let renewalPayeeName = "Subhas Sangha Club Kumarghat";
+
+if (window.ClubAPI && ClubAPI.getPaymentSettings) {
+  ClubAPI.getPaymentSettings().then(s => {
+    renewalUpiId = (s.upi_id || "").trim();
+    renewalPayeeName = (s.upi_payee_name || "Subhas Sangha Club Kumarghat").trim();
+    const uEl = document.getElementById("renUpiId");
+    if (uEl) uEl.textContent = renewalUpiId || "Not configured";
+    const qEl = document.getElementById("renQrCode");
+    if (qEl && s.qr_code_image) qEl.src = ClubAPI.resolveAssetUrl(s.qr_code_image);
+  }).catch(() => {});
+}
 
 function setStatusBadge(el, status) {
   el.textContent = status || "—";
   el.className = "badge" + (status === "Active" ? "" : " badge-warn");
 }
 
-function renderMemberDashboard(m) {
+function renderMemberDashboard(m, renewal) {
   currentMemberId = m.member_id || "";
+  currentRenewalInfo = renewal || null;
   document.getElementById("dashMemberId").textContent = currentMemberId;
   document.getElementById("profName").textContent = m.full_name || "—";
   document.getElementById("profMemberId").textContent = currentMemberId;
@@ -204,6 +255,53 @@ function renderMemberDashboard(m) {
   document.getElementById("detValidity").textContent = m.membership_validity || "Ongoing / Verified";
   document.getElementById("detAssignedAt").textContent = (m.id_assigned_at || "").slice(0, 10) || "—";
   document.getElementById("detApprovedAt").textContent = (m.approved_at || "").slice(0, 10) || "—";
+  const admEl = document.getElementById("detAdmissionPaid");
+  if (admEl) {
+    admEl.textContent = m.admission_fee_paid ? `Paid (One-Time${m.admission_fee_amount ? ' · ₹' + Number(m.admission_fee_amount).toLocaleString('en-IN') : ''})` : "Completed on Joining";
+    admEl.className = "badge";
+  }
+
+  const renCard = document.getElementById("renewalCard");
+  const renForm = document.getElementById("memberRenewalForm");
+  const renNote = document.getElementById("renExistingNote");
+  const renMsg = document.getElementById("renMessage");
+  if (renMsg) renMsg.style.display = "none";
+  if (renCard && renewal && renewal.eligible) {
+    renCard.style.display = "block";
+    document.getElementById("renYear").textContent = `${renewal.renewal_year}–${renewal.renewal_year + 1}`;
+    document.getElementById("renPlanName").textContent = `${renewal.plan_name} (${renewal.billing_cycle})`;
+    const yFee = Number(renewal.yearly_fee || 0);
+    document.getElementById("renYearlyFee").textContent = yFee === 0 ? "FREE (₹0)" : `₹${yFee.toLocaleString("en-IN")}`;
+    if (renewal.existing_renewal) {
+      renForm.style.display = "none";
+      renNote.style.display = "block";
+      renNote.textContent = `✓ Yearly renewal for ${renewal.renewal_year} already submitted (Ref: ${renewal.existing_renewal.id}, Status: ${renewal.existing_renewal.status}). Duplicate renewals are blocked.`;
+    } else {
+      renNote.style.display = "none";
+      renForm.style.display = "block";
+      const txEl = document.getElementById("renTxId");
+      if (txEl) txEl.required = yFee > 0;
+      const payLink = document.getElementById("renPayLink");
+      if (payLink) {
+        if (yFee > 0 && renewalUpiId) {
+          const u = new URL("upi://pay");
+          u.searchParams.set("pa", renewalUpiId);
+          u.searchParams.set("pn", renewalPayeeName);
+          u.searchParams.set("am", String(yFee));
+          u.searchParams.set("cu", "INR");
+          u.searchParams.set("tn", `Subhas Sangha Renewal ${m.member_id} ${renewal.renewal_year}`);
+          payLink.href = u.toString();
+          payLink.textContent = `Pay Yearly Fee ₹${yFee.toLocaleString("en-IN")} via UPI`;
+          payLink.style.display = "inline-flex";
+        } else {
+          payLink.style.display = "none";
+        }
+      }
+      document.getElementById("renSubmitBtn").textContent = yFee === 0 ? "Submit Free Renewal" : `Submit Renewal (₹${yFee.toLocaleString("en-IN")})`;
+    }
+  } else if (renCard) {
+    renCard.style.display = "none";
+  }
 
   document.getElementById("cardFullName").textContent = m.full_name || "—";
   document.getElementById("cardMemberId").textContent = currentMemberId;
@@ -243,7 +341,8 @@ document.getElementById("memberLookupForm").addEventListener("submit", async (e)
   try {
     const res = await ClubAPI.lookupMemberPortal(memberId, phone);
     if (!res || !res.member) throw new Error("Member record not found.");
-    renderMemberDashboard(res.member);
+    currentMemberPhone = phone;
+    renderMemberDashboard(res.member, res.renewal);
   } catch (err) {
     errBox.textContent = err.message || "Unable to find a matching member record.";
     errBox.style.display = "block";
@@ -265,6 +364,37 @@ document.getElementById("copyMemberIdBtn").addEventListener("click", () => {
 });
 
 document.getElementById("printCardBtn").addEventListener("click", () => window.print());
+
+document.getElementById("memberRenewalForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!currentRenewalInfo || !currentMemberId || !currentMemberPhone) return;
+  const msgEl = document.getElementById("renMessage");
+  const btn = document.getElementById("renSubmitBtn");
+  msgEl.style.display = "none";
+  btn.disabled = true;
+  btn.textContent = "Submitting...";
+  try {
+    const yFee = Number(currentRenewalInfo.yearly_fee || 0);
+    const res = await ClubAPI.submitMemberRenewal({
+      member_id: currentMemberId,
+      phone: currentMemberPhone,
+      renewal_year: currentRenewalInfo.renewal_year,
+      fee: yFee,
+      payment_method: yFee === 0 ? "Free" : "UPI",
+      payment_status: yFee === 0 ? "Not Required (Free)" : "Paid",
+      transaction_id: yFee === 0 ? "" : document.getElementById("renTxId").value.trim()
+    });
+    const noteEl = document.getElementById("renExistingNote");
+    noteEl.style.display = "block";
+    noteEl.textContent = `✓ ${res.message}`;
+    document.getElementById("memberRenewalForm").style.display = "none";
+  } catch (err) {
+    msgEl.textContent = err.message || "Unable to submit yearly renewal.";
+    msgEl.style.display = "block";
+  } finally {
+    btn.disabled = false;
+  }
+});
 </script>
 </body>
 </html>

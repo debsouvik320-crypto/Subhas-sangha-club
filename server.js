@@ -1493,8 +1493,8 @@ app.get('/api/members/:id', authenticate, requirePermission('members.read'), asy
   }
 });
 
-// Public Free Registration for Existing / Former Members
-app.post('/api/members/register-existing', upload.single('photo'), async (req, res) => {
+// Public Free Registration for Existing / Former Members (with Identity Document Upload)
+app.post('/api/members/register-existing', upload.fields([{ name: 'photo', maxCount: 1 }, { name: 'idDocument', maxCount: 1 }]), async (req, res) => {
   try {
     const full_name = (req.body.full_name || req.body.fullName || '').trim();
     const father_name = (req.body.father_name || req.body.fatherName || '').trim();
@@ -1503,13 +1503,15 @@ app.post('/api/members/register-existing', upload.single('photo'), async (req, r
     const email = (req.body.email || '').trim();
     const present_address = (req.body.present_address || req.body.presentAddress || '').trim();
     const permanent_address = (req.body.permanent_address || req.body.permanentAddress || present_address).trim();
-    const original_membership_no = (req.body.original_membership_no || req.body.originalMembershipNo || '').trim();
     const year_of_joining = req.body.year_of_joining || req.body.yearOfJoining;
-    const category = req.body.category || 'Existing Member';
+    // Regular club members are classified strictly as General Members (committee roles managed separately)
+    const category = 'General Member';
     const blood_group = req.body.blood_group || req.body.bloodGroup || '';
     const occupation = (req.body.occupation || '').trim();
     const notes = (req.body.notes || '').trim();
     const whatsapp_consent = req.body.whatsapp_consent !== undefined ? req.body.whatsapp_consent : req.body.whatsappConsent;
+    const id_type = String(req.body.id_type || req.body.idType || '').trim();
+    const id_number = String(req.body.id_number || req.body.idNumber || '').trim().toUpperCase();
 
     if (!full_name || !phone || !present_address || !year_of_joining) {
       return res.status(400).json({
@@ -1522,18 +1524,24 @@ app.post('/api/members/register-existing', upload.single('photo'), async (req, r
       return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number.' });
     }
 
-    const cleanOrigNo = (original_membership_no || '').trim();
-
-    // DUPLICATE RECORD CHECKS
-    if (cleanOrigNo) {
-      const dupOrig = await dbAsync.prepare('SELECT id, member_id, full_name FROM members WHERE original_membership_no = ? OR member_id = ?').get(cleanOrigNo, cleanOrigNo);
-      if (dupOrig) {
-        return res.status(409).json({
-          error: `A member record with membership number "${cleanOrigNo}" is already registered (${dupOrig.full_name}). Please contact club administration.`
-        });
+    // Validate identity document type & number against Admin-configured identity_document_types (same as New Member Admission)
+    if (id_type) {
+      const configuredDoc = await dbAsync.prepare('SELECT * FROM identity_document_types WHERE doc_key = ? AND is_active = 1').get(id_type);
+      const activeDocCount = (await dbAsync.prepare('SELECT COUNT(*) AS c FROM identity_document_types WHERE is_active = 1').get()).c;
+      if (activeDocCount > 0 && !configuredDoc) {
+        return res.status(400).json({ error: 'Selected identity document type is not currently enabled. Please refresh the form.' });
+      }
+      if (configuredDoc && configuredDoc.validation_pattern && id_number) {
+        try {
+          const rx = new RegExp(configuredDoc.validation_pattern);
+          if (!rx.test(id_number)) {
+            return res.status(400).json({ error: configuredDoc.input_hint || `Invalid ${configuredDoc.label} number format.` });
+          }
+        } catch (_) {}
       }
     }
 
+    // DUPLICATE RECORD CHECK
     const dupPhone = await dbAsync.prepare('SELECT id, member_id, full_name FROM members WHERE phone = ?').get(cleanPhone);
     if (dupPhone) {
       return res.status(409).json({
@@ -1542,19 +1550,25 @@ app.post('/api/members/register-existing', upload.single('photo'), async (req, r
     }
 
     const tempId = 'SS-REG-' + new Date().getFullYear() + '-' + Math.random().toString(36).slice(2, 7).toUpperCase();
-    const savedPhoto = req.file ? await MediaStorage.persistUploadedFile(req.file) : null;
+    const photoFile = req.files && req.files.photo && req.files.photo[0] ? req.files.photo[0] : null;
+    const docFile = req.files && req.files.idDocument && req.files.idDocument[0] ? req.files.idDocument[0] : null;
+    const savedPhoto = photoFile ? await MediaStorage.persistUploadedFile(photoFile) : null;
+    const savedDoc = docFile ? await MediaStorage.persistUploadedFile(docFile) : null;
     const photoUrl = savedPhoto ? savedPhoto.url : '';
+    const docUrl = savedDoc ? savedDoc.url : '';
 
     const stmt = dbAsync.prepare(`
       INSERT INTO members (
         member_id, full_name, father_name, dob, phone, email,
-        present_address, permanent_address, original_membership_no,
+        present_address, permanent_address,
         year_of_joining, category, blood_group, occupation, photo_url,
+        id_type, id_number, id_document_url,
         status, is_existing_member_reg, notes, whatsapp_consent
       ) VALUES (
         ?, ?, ?, ?, ?, ?,
-        ?, ?, ?,
+        ?, ?,
         ?, ?, ?, ?, ?,
+        ?, ?, ?,
         'Pending Verification', 1, ?, ?
       )
     `);
@@ -1568,23 +1582,27 @@ app.post('/api/members/register-existing', upload.single('photo'), async (req, r
       (email || '').trim(),
       present_address.trim(),
       (permanent_address || present_address).trim(),
-      cleanOrigNo || null,
       parseInt(year_of_joining, 10) || 1979,
-      category || 'General',
+      category,
       blood_group || '',
       occupation || '',
       photoUrl,
+      id_type,
+      id_number,
+      docUrl,
       notes || 'Submitted via Existing Members Free Registration Portal',
       whatsapp_consent === '0' || whatsapp_consent === 0 ? 0 : 1
     );
 
-    await recordAudit(tempId, full_name.trim(), 'Public Portal', 'Self-Registration', 'MEMBER_SUBMITTED', null, 'Pending Verification', 'Free registration for existing club member submitted. Saved as Pending Verification.');
+    await recordAudit(tempId, full_name.trim(), 'Public Portal', 'Self-Registration', 'MEMBER_SUBMITTED', null, 'Pending Verification', `Free registration for existing General Member submitted${id_type ? ' (Document: ' + id_type + ')' : ''}. Saved as Pending Verification.`);
 
     res.status(201).json({
       success: true,
       message: 'Registration submitted successfully! Your submission is saved and marked as Pending Verification.',
       registrationId: tempId,
       full_name: full_name.trim(),
+      category,
+      has_document: !!docUrl,
       status: 'Pending Verification',
       fee: 'FREE (₹0)'
     });
@@ -1722,6 +1740,8 @@ app.put('/api/members/:id', authenticate, requirePermission('members.write'), as
       expulsion_date,
       expulsion_reason,
       notes,
+      id_type,
+      id_number,
       member_id,
       whatsapp_consent
     } = req.body;
@@ -1760,6 +1780,8 @@ app.put('/api/members/:id', authenticate, requirePermission('members.write'), as
         expulsion_date = COALESCE(?, expulsion_date),
         expulsion_reason = COALESCE(?, expulsion_reason),
         notes = COALESCE(?, notes),
+        id_type = COALESCE(?, id_type),
+        id_number = COALESCE(?, id_number),
         whatsapp_consent = COALESCE(?, whatsapp_consent),
         updated_at = datetime('now', 'localtime')
       WHERE id = ?
@@ -1784,6 +1806,8 @@ app.put('/api/members/:id', authenticate, requirePermission('members.write'), as
       expulsion_date !== undefined ? expulsion_date : null,
       expulsion_reason !== undefined ? expulsion_reason : null,
       notes !== undefined ? notes : null,
+      id_type !== undefined ? String(id_type).trim() : null,
+      id_number !== undefined ? String(id_number).trim().toUpperCase() : null,
       whatsapp_consent !== undefined ? (whatsapp_consent ? 1 : 0) : null,
       existing.id
     );
@@ -1791,6 +1815,64 @@ app.put('/api/members/:id', authenticate, requirePermission('members.write'), as
     await recordAudit(existing.member_id, full_name || existing.full_name, req.user.email, req.user.role, 'MEMBER_UPDATED', existing.status, existing.status, 'Record details updated/corrected by administrator.');
 
     res.json({ success: true, message: 'Member record updated successfully' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin upload / replace identity document for a specific member (strictly authorized admins only)
+app.post('/api/members/:id/document', authenticate, requirePermission('members.write'), upload.single('idDocument'), async (req, res) => {
+  try {
+    const id = req.params.id;
+    const member = await dbAsync.prepare('SELECT * FROM members WHERE id = ? OR member_id = ?').get(id, id);
+    if (!member) return res.status(404).json({ error: 'Member not found.' });
+    if (!req.file) return res.status(400).json({ error: 'Please select a PDF, JPG, JPEG, or PNG document to upload.' });
+
+    const idType = req.body.id_type !== undefined ? String(req.body.id_type).trim() : (member.id_type || '');
+    const idNumber = req.body.id_number !== undefined ? String(req.body.id_number).trim().toUpperCase() : (member.id_number || '');
+    const saved = await MediaStorage.persistUploadedFile(req.file);
+
+    const oldUrl = member.id_document_url || '';
+    await dbAsync.prepare(`
+      UPDATE members
+      SET id_type = ?, id_number = ?, id_document_url = ?, updated_at = datetime('now', 'localtime')
+      WHERE id = ?
+    `).run(idType, idNumber, saved.url, member.id);
+
+    if (oldUrl && oldUrl !== saved.url) {
+      await MediaStorage.deleteStoredAsset(oldUrl, uploadsDir);
+    }
+
+    await recordAudit(member.member_id, member.full_name, req.user.email, req.user.role, 'MEMBER_DOCUMENT_UPDATED', member.id_type || 'None', idType || 'Uploaded', 'Uploaded/replaced identity document for member profile.');
+    res.status(201).json({
+      success: true,
+      id_type: idType,
+      id_number: idNumber,
+      id_document_url: saved.url,
+      message: 'Member document saved securely.'
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin delete identity document for a specific member
+app.delete('/api/members/:id/document', authenticate, requirePermission('members.write'), async (req, res) => {
+  try {
+    const id = req.params.id;
+    const member = await dbAsync.prepare('SELECT * FROM members WHERE id = ? OR member_id = ?').get(id, id);
+    if (!member) return res.status(404).json({ error: 'Member not found.' });
+    const oldUrl = member.id_document_url || '';
+    await dbAsync.prepare(`
+      UPDATE members
+      SET id_document_url = '', updated_at = datetime('now', 'localtime')
+      WHERE id = ?
+    `).run(member.id);
+    if (oldUrl) {
+      await MediaStorage.deleteStoredAsset(oldUrl, uploadsDir);
+    }
+    await recordAudit(member.member_id, member.full_name, req.user.email, req.user.role, 'MEMBER_DOCUMENT_DELETED', member.id_type || 'Document', 'Removed', 'Removed uploaded identity document from member profile.');
+    res.json({ success: true, message: 'Member document removed.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -3853,8 +3935,8 @@ app.post('/api/admissions', formRateLimit, async (req, res) => {
       }
     }
 
-    // Duplicate prevention against pending/approved applications
-    const dupApp = await dbAsync.prepare("SELECT id, status FROM admission_applications WHERE REPLACE(REPLACE(phone, ' ', ''), '-', '') = ? AND status IN ('Pending Review', 'Approved')").get(cleanPhone);
+    // Duplicate prevention against pending/approved INITIAL applications
+    const dupApp = await dbAsync.prepare("SELECT id, status FROM admission_applications WHERE REPLACE(REPLACE(phone, ' ', ''), '-', '') = ? AND COALESCE(payment_type, 'initial_admission') = 'initial_admission' AND status IN ('Pending Review', 'Approved')").get(cleanPhone);
     if (dupApp) {
       return res.status(409).json({
         error: `An application for mobile number ${cleanPhone} already exists (Ref: ${dupApp.id}, Status: ${dupApp.status}). Duplicate applications are not permitted.`
@@ -3863,34 +3945,70 @@ app.post('/api/admissions', formRateLimit, async (req, res) => {
 
     const appId = data.id || ('SS-APP-' + new Date().getFullYear() + '-' + crypto.randomBytes(3).toString('hex').toUpperCase());
 
-    // CRITICAL: Never trust membership fee submitted by the frontend!
-    // Always fetch authoritative price from the database for the active plan.
+    // CRITICAL: Never trust fees submitted by the frontend!
+    // New Member Registration supports ONLY two categories (Student / Normal)
+    // and collects STRICTLY the One-Time Admission Fee (NO Yearly Membership Fee).
     const activePlanCount = (await dbAsync.prepare('SELECT COUNT(*) AS c FROM membership_plans WHERE is_active = 1').get()).c;
+    const rawCategory = String(data.category || data.type || '').trim().toLowerCase();
     let selectedPlan = null;
-    if (data.planId) {
+    if (rawCategory === 'student' || rawCategory === 'student membership') {
+      selectedPlan = await dbAsync.prepare('SELECT * FROM membership_plans WHERE is_student_plan = 1 AND is_active = 1 ORDER BY id ASC LIMIT 1').get();
+    } else if (rawCategory === 'normal' || rawCategory === 'normal membership' || rawCategory === 'general' || rawCategory === 'regular') {
+      selectedPlan = await dbAsync.prepare('SELECT * FROM membership_plans WHERE is_student_plan = 0 AND is_active = 1 ORDER BY is_default DESC, display_order ASC, id ASC LIMIT 1').get();
+    }
+    if (!selectedPlan && data.planId) {
       selectedPlan = await dbAsync.prepare('SELECT * FROM membership_plans WHERE id = ? AND is_active = 1').get(Number(data.planId));
-    } else if (data.type) {
+    }
+    if (!selectedPlan && data.type) {
       selectedPlan = await dbAsync.prepare('SELECT * FROM membership_plans WHERE LOWER(name) = LOWER(?) AND is_active = 1').get(String(data.type).trim());
     }
 
     if (activePlanCount > 0 && !selectedPlan) {
-      return res.status(400).json({ error: 'Selected membership plan is invalid or currently inactive. Please refresh and choose an active plan.' });
+      return res.status(400).json({ error: 'Selected membership category is invalid or currently unavailable. Choose Student or Normal.' });
     }
 
-    const authoritativeFee = selectedPlan ? Number(selectedPlan.price) : 0;
-    const planName = selectedPlan ? selectedPlan.name : String(data.type || 'General').trim();
+    const authoritativeAdmissionFee = selectedPlan
+      ? (Number(selectedPlan.admission_fee || 0) > 0 ? Number(selectedPlan.admission_fee) : Number(selectedPlan.price || 0))
+      : 0;
+    const authoritativeMembershipFee = 0; // NO Yearly Membership Fee during initial registration!
+    const authoritativeFee = authoritativeAdmissionFee; // ONE-TIME ADMISSION FEE ONLY
+    const isStudentSelection = !!(selectedPlan && selectedPlan.is_student_plan);
+    const planName = isStudentSelection ? 'Student' : 'Normal';
     const planIdVal = selectedPlan ? selectedPlan.id : null;
 
     if (selectedPlan && data.fee !== undefined && data.fee !== null && String(data.fee).trim() !== '') {
       const submittedFee = Number(data.fee);
       if (isNaN(submittedFee) || Math.abs(submittedFee - authoritativeFee) > 0.01) {
-        await recordAudit(appId, String(data.fullName).trim(), 'Public Portal', 'Applicant', 'FEE_MISMATCH_BLOCKED', String(submittedFee), String(authoritativeFee), `Blocked admission submission with tampered/stale fee ₹${submittedFee} (active DB fee ₹${authoritativeFee}).`);
+        await recordAudit(appId, String(data.fullName).trim(), 'Public Portal', 'Applicant', 'FEE_MISMATCH_BLOCKED', String(submittedFee), String(authoritativeFee), `Blocked admission submission with tampered/stale fee ₹${submittedFee} (One-Time ${planName} Admission Fee is ₹${authoritativeFee}).`);
         return res.status(409).json({
           code: 'FEE_MISMATCH',
           current_fee: authoritativeFee,
-          error: `Membership fee has changed. The current active fee for ${planName} is ₹${authoritativeFee}. Please refresh and try again.`
+          admission_fee: authoritativeAdmissionFee,
+          membership_fee: 0,
+          error: `Admission fee mismatch. The current One-Time ${planName} Admission Fee is ₹${authoritativeAdmissionFee} (no yearly fee is charged during registration). Please refresh and try again.`
         });
       }
+    }
+    if (selectedPlan && data.admissionFee !== undefined && data.admissionFee !== null && String(data.admissionFee).trim() !== '') {
+      const subAdm = Number(data.admissionFee);
+      if (isNaN(subAdm) || Math.abs(subAdm - authoritativeAdmissionFee) > 0.01) {
+        return res.status(409).json({
+          code: 'FEE_MISMATCH',
+          current_fee: authoritativeFee,
+          admission_fee: authoritativeAdmissionFee,
+          membership_fee: 0,
+          error: `The One-Time ${planName} Admission Fee has changed to ₹${authoritativeAdmissionFee}. Please refresh and try again.`
+        });
+      }
+    }
+    if (data.membershipFee !== undefined && data.membershipFee !== null && String(data.membershipFee).trim() !== '' && Number(data.membershipFee) > 0) {
+      return res.status(409).json({
+        code: 'FEE_MISMATCH',
+        current_fee: authoritativeFee,
+        admission_fee: authoritativeAdmissionFee,
+        membership_fee: 0,
+        error: 'Yearly membership fee is not collected during new member registration. Only the one-time Admission Fee applies.'
+      });
     }
 
     const isStudentPlan = !!(selectedPlan && selectedPlan.is_student_plan);
@@ -3934,6 +4052,7 @@ app.post('/api/admissions', formRateLimit, async (req, res) => {
     const shouldAutoActivate = isFreePlan && !isStudentPlan;
     const finalAppStatus = shouldAutoActivate ? 'Approved' : 'Pending Review';
     const studentVerStatus = isStudentPlan ? 'Pending Review' : 'Not Required';
+    const admissionFeePaidFlag = (shouldAutoActivate || finalPaymentStatus === 'Paid') ? 1 : 0;
 
     let createdMemberId = null;
     await dbAsync.transaction(async (tx) => {
@@ -3943,12 +4062,14 @@ app.post('/api/admissions', formRateLimit, async (req, res) => {
           phone, email, present_address, permanent_address, id_type, id_number,
           introducer_name, introducer_phone, introducer_id, type, plan_id,
           is_student, student_institution, student_proof_type, student_proof_number, student_proof_url, student_verification_status,
+          payment_type, admission_fee_amount, membership_fee_amount, admission_fee_paid,
           fee, payment_method, payment_status, payment_proof_url, transaction_id, status
         ) VALUES (
           ?, ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?, ?,
+          'initial_admission', ?, ?, ?,
           ?, ?, ?, ?, ?, ?
         )
       `,
@@ -3976,6 +4097,9 @@ app.post('/api/admissions', formRateLimit, async (req, res) => {
         studentProofNumber,
         studentProofUrl,
         studentVerStatus,
+        authoritativeAdmissionFee,
+        authoritativeMembershipFee,
+        admissionFeePaidFlag,
         authoritativeFee,
         finalPaymentMethod,
         finalPaymentStatus,
@@ -3996,8 +4120,10 @@ app.post('/api/admissions', formRateLimit, async (req, res) => {
             INSERT INTO members (
               member_id, full_name, father_name, dob, phone, email,
               present_address, permanent_address, year_of_joining, category,
-              blood_group, status, id_assigned_at, approved_at, notes
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active', datetime('now', 'localtime'), datetime('now', 'localtime'), ?)
+              blood_group, status, id_assigned_at, approved_at,
+              admission_fee_paid, admission_fee_amount, admission_paid_at, membership_plan_id, last_renewal_year,
+              notes
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active', datetime('now', 'localtime'), datetime('now', 'localtime'), 1, ?, datetime('now', 'localtime'), ?, ?, ?)
           `,
             createdMemberId,
             String(data.fullName).trim(),
@@ -4010,6 +4136,9 @@ app.post('/api/admissions', formRateLimit, async (req, res) => {
             year,
             planName,
             data.bloodGroup || '',
+            authoritativeAdmissionFee,
+            planIdVal,
+            year,
             `Auto-activated free membership (${planName}) via ${appId}.`
           );
         }
@@ -4025,29 +4154,34 @@ app.post('/api/admissions', formRateLimit, async (req, res) => {
       null,
       finalAppStatus,
       shouldAutoActivate
-        ? `Free plan (${planName}, ₹0) activated directly as ${createdMemberId}.`
+        ? `Free admission (${planName}, ₹0) activated directly as ${createdMemberId}.`
         : (isStudentPlan
-            ? `Student application (${planName}, fee ₹${authoritativeFee}) submitted with proof (${studentProofType}). Awaiting eligibility verification.`
-            : `New membership application (${planName}, fee ₹${authoritativeFee}) submitted online.`)
+            ? `Student admission (${planName}, One-Time Admission Fee ₹${authoritativeAdmissionFee}) submitted with proof (${studentProofType}). Awaiting eligibility verification.`
+            : `New member admission (${planName}, One-Time Admission Fee ₹${authoritativeAdmissionFee}) submitted online.`)
     );
 
     res.status(201).json({
       success: true,
       id: appId,
+      category: planName,
       plan_name: planName,
+      payment_type: 'initial_admission',
+      admission_fee: authoritativeAdmissionFee,
+      membership_fee: 0,
       fee: authoritativeFee,
       free: isFreePlan,
       auto_activated: shouldAutoActivate,
       is_student: isStudentPlan,
       student_verification_status: studentVerStatus,
       payment_status: finalPaymentStatus,
+      admission_fee_paid: !!admissionFeePaidFlag,
       status: finalAppStatus,
       member_id: createdMemberId,
       message: shouldAutoActivate
         ? `Free membership activated immediately! Your Member ID is ${createdMemberId}.`
         : (isStudentPlan
-            ? `Student Membership application submitted! Your eligibility proof is pending verification by club administrators.`
-            : `Application received. Active membership fee recorded: ₹${authoritativeFee}.`)
+            ? `Student registration submitted! One-Time Student Admission Fee: ₹${authoritativeAdmissionFee}. Your eligibility proof is pending verification.`
+            : `Registration received! One-Time Normal Admission Fee: ₹${authoritativeAdmissionFee}.`)
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -4107,6 +4241,38 @@ app.put('/api/admissions/:id/status', authenticate, requirePermission('admission
     const existing = await dbAsync.prepare('SELECT * FROM admission_applications WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Application not found' });
 
+    // Handle Yearly Renewal approval separately (NEVER charges Admission Fee again or creates duplicate member!)
+    if (existing.payment_type === 'renewal') {
+      const renewalYr = Number(existing.renewal_year) || new Date().getFullYear();
+      const targetMemberId = existing.member_id || '';
+      if (status === 'Approved') {
+        if (existing.status === 'Approved') {
+          return res.json({ success: true, member_id: targetMemberId, already_approved: true, payment_type: 'renewal' });
+        }
+        await dbAsync.transaction(async (tx) => {
+          const mem = await tx.get('SELECT id, member_id FROM members WHERE UPPER(member_id) = ?', String(targetMemberId).toUpperCase());
+          if (!mem) {
+            throw new Error(`Member ${targetMemberId} not found for renewal approval.`);
+          }
+          await tx.run(`
+            UPDATE members
+            SET membership_validity = ?,
+                last_renewal_at = datetime('now', 'localtime'),
+                last_renewal_year = ?,
+                admission_fee_paid = 1,
+                updated_at = datetime('now', 'localtime')
+            WHERE id = ?
+          `, `${renewalYr}–${renewalYr + 1}`, renewalYr, mem.id);
+          await tx.run("UPDATE admission_applications SET status = 'Approved', admission_fee_paid = 1 WHERE id = ?", id);
+        });
+        await recordAudit(id, existing.full_name, req.user.email, req.user.role, 'MEMBERSHIP_RENEWAL_APPROVED', existing.status, 'Approved', `Approved yearly renewal for ${targetMemberId} (Year ${renewalYr}–${renewalYr + 1}, Yearly Fee ₹${Number(existing.membership_fee_amount || existing.fee || 0)}; Admission Fee NOT charged again).`);
+        return res.json({ success: true, member_id: targetMemberId, already_approved: false, payment_type: 'renewal' });
+      }
+      await dbAsync.prepare('UPDATE admission_applications SET status = ? WHERE id = ?').run(status, id);
+      await recordAudit(id, existing.full_name, req.user.email, req.user.role, 'MEMBERSHIP_RENEWAL_STATUS_CHANGE', existing.status, status, `Yearly renewal for ${targetMemberId} (${renewalYr}) marked ${status}.`);
+      return res.json({ success: true, member_id: targetMemberId, payment_type: 'renewal' });
+    }
+
     // Prevent approving a Student Membership before eligibility verification!
     if (status === 'Approved' && existing.is_student && existing.student_verification_status !== 'Verified') {
       return res.status(409).json({
@@ -4124,6 +4290,16 @@ app.put('/api/admissions/:id/status', authenticate, requirePermission('admission
       if (existingMem) {
         createdMemberId = existingMem.member_id;
         alreadyApproved = existing.status === 'Approved';
+        if (!alreadyApproved) {
+          await dbAsync.prepare(`
+            UPDATE members
+            SET admission_fee_paid = 1,
+                admission_fee_amount = CASE WHEN admission_fee_amount > 0 THEN admission_fee_amount ELSE ? END,
+                admission_paid_at = COALESCE(admission_paid_at, datetime('now', 'localtime')),
+                membership_plan_id = COALESCE(membership_plan_id, ?)
+            WHERE id = ?
+          `).run(Number(existing.admission_fee_amount || 0), existing.plan_id || null, existingMem.id);
+        }
       } else {
         await dbAsync.transaction(async (tx) => {
           const yr = new Date().getFullYear();
@@ -4142,8 +4318,10 @@ app.put('/api/admissions/:id/status', authenticate, requirePermission('admission
             INSERT INTO members (
               member_id, full_name, father_name, dob, phone, email,
               present_address, permanent_address, year_of_joining, category,
-              blood_group, occupation, status, id_assigned_at, approved_at, membership_validity, notes, whatsapp_consent
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active', datetime('now', 'localtime'), datetime('now', 'localtime'), ?, ?, 1)
+              blood_group, occupation, status, id_assigned_at, approved_at, membership_validity,
+              admission_fee_paid, admission_fee_amount, admission_paid_at, membership_plan_id, last_renewal_year,
+              notes, whatsapp_consent
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active', datetime('now', 'localtime'), datetime('now', 'localtime'), ?, 1, ?, datetime('now', 'localtime'), ?, ?, ?, 1)
           `,
             createdMemberId,
             existing.full_name,
@@ -4158,13 +4336,16 @@ app.put('/api/admissions/:id/status', authenticate, requirePermission('admission
             existing.blood_group || '',
             existing.occupation || '',
             validity,
+            Number(existing.admission_fee_amount || 0),
+            existing.plan_id || null,
+            yr,
             `Approved from online admission application ${existing.id}.`
           );
-          await tx.run('UPDATE admission_applications SET status = ? WHERE id = ?', status, id);
+          await tx.run('UPDATE admission_applications SET status = ?, admission_fee_paid = 1 WHERE id = ?', status, id);
         });
       }
       if (existing.status !== 'Approved') {
-        await dbAsync.prepare('UPDATE admission_applications SET status = ? WHERE id = ?').run(status, id);
+        await dbAsync.prepare('UPDATE admission_applications SET status = ?, admission_fee_paid = 1 WHERE id = ?').run(status, id);
       }
     } else {
       await dbAsync.prepare('UPDATE admission_applications SET status = ? WHERE id = ?').run(status, id);
@@ -4823,6 +5004,140 @@ app.delete('/api/meetings/:id', authenticate, requirePermission('meetings.write'
 });
 
 // ============================================================================
+// ONE-TIME ADMISSION FEE CONFIGURATION (Student & Normal — reuses membership_plans)
+// Zero hardcoded amounts, zero duplicate fee tables!
+// ============================================================================
+function getEffectiveOneTimeAdmissionFee(plan) {
+  if (!plan) return 0;
+  return Number(plan.admission_fee || 0) > 0 ? Number(plan.admission_fee) : Number(plan.price || 0);
+}
+
+app.get('/api/admission-fees', optionalAuthenticate, async (req, res) => {
+  try {
+    const includeInactive = req.query.include_inactive === '1' || req.query.include_inactive === 'true';
+    const canSeeAll = includeInactive && req.user && RBAC.hasPermission(req.user.role, 'pricing.read');
+    const sql = canSeeAll
+      ? 'SELECT id, name, billing_cycle, price, admission_fee, description, is_active, is_student_plan, student_proof_label, student_eligibility_note, updated_at FROM membership_plans ORDER BY is_default DESC, display_order ASC, id ASC'
+      : 'SELECT id, name, billing_cycle, price, admission_fee, description, is_active, is_student_plan, student_proof_label, student_eligibility_note, updated_at FROM membership_plans WHERE is_active = 1 ORDER BY is_default DESC, display_order ASC, id ASC';
+    const rows = await dbAsync.prepare(sql).all();
+    const stu = rows.find(p => !!p.is_student_plan) || null;
+    const norm = rows.find(p => !p.is_student_plan) || null;
+    res.json({
+      student: stu ? {
+        category: 'Student',
+        plan_id: stu.id,
+        amount: getEffectiveOneTimeAdmissionFee(stu),
+        is_active: !!stu.is_active,
+        description: stu.description || '',
+        student_proof_label: stu.student_proof_label || 'Student ID Card or Bonafide Certificate',
+        student_eligibility_note: stu.student_eligibility_note || '',
+        updated_at: stu.updated_at || ''
+      } : null,
+      normal: norm ? {
+        category: 'Normal',
+        plan_id: norm.id,
+        amount: getEffectiveOneTimeAdmissionFee(norm),
+        is_active: !!norm.is_active,
+        description: norm.description || '',
+        updated_at: norm.updated_at || ''
+      } : null
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/admission-fees', authenticate, requirePermission('pricing.manage'), async (req, res) => {
+  try {
+    const { student_admission_fee, normal_admission_fee, student_active, normal_active, change_note } = req.body || {};
+    const stuFee = Number(student_admission_fee);
+    const normFee = Number(normal_admission_fee);
+    if (student_admission_fee === undefined || student_admission_fee === '' || isNaN(stuFee) || stuFee < 0) {
+      return res.status(400).json({ error: 'Please enter a valid Student Admission Fee (₹0 or higher).' });
+    }
+    if (normal_admission_fee === undefined || normal_admission_fee === '' || isNaN(normFee) || normFee < 0) {
+      return res.status(400).json({ error: 'Please enter a valid Normal Admission Fee (₹0 or higher).' });
+    }
+
+    const stuActiveFlag = student_active === undefined ? 1 : (student_active ? 1 : 0);
+    const normActiveFlag = normal_active === undefined ? 1 : (normal_active ? 1 : 0);
+    const note = String(change_note || 'Updated One-Time Admission Fee').trim();
+
+    const result = await dbAsync.transaction(async (tx) => {
+      let stu = await tx.get('SELECT * FROM membership_plans WHERE is_student_plan = 1 ORDER BY id ASC LIMIT 1');
+      if (stu) {
+        const oldAmt = getEffectiveOneTimeAdmissionFee(stu);
+        const statusChanged = Number(stu.is_active) !== stuActiveFlag;
+        await tx.run(`
+          UPDATE membership_plans
+          SET price = ?, admission_fee = ?, billing_cycle = 'One-Time', is_active = ?,
+              updated_by_id = ?, updated_by_email = ?, updated_at = datetime('now', 'localtime')
+          WHERE id = ?
+        `, stuFee, stuFee, stuActiveFlag, req.user.id, req.user.email, stu.id);
+        if (Math.abs(oldAmt - stuFee) > 0.001 || statusChanged) {
+          await tx.run(`
+            INSERT INTO membership_price_history (plan_id, plan_name, old_price, new_price, change_note, admin_id, admin_email, admin_role)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `, stu.id, 'Student (One-Time Admission Fee)', oldAmt, stuFee, statusChanged ? `${note} [Status: ${stuActiveFlag ? 'Active' : 'Inactive'}]` : note, req.user.id, req.user.email, req.user.role);
+        }
+      } else {
+        const ins = await tx.run(`
+          INSERT INTO membership_plans (name, billing_cycle, price, admission_fee, description, is_active, is_default, is_student_plan, student_proof_label, student_eligibility_note, display_order, updated_by_id, updated_by_email)
+          VALUES ('Student Membership', 'One-Time', ?, ?, 'One-Time Student Admission Fee.', ?, 0, 1, 'Student ID Card or Bonafide Certificate', 'Valid proof of current enrollment from a recognized school, college, or university is required before approval.', 2, ?, ?)
+        `, stuFee, stuFee, stuActiveFlag, req.user.id, req.user.email);
+        stu = { id: Number(ins.lastInsertRowid) };
+        await tx.run(`
+          INSERT INTO membership_price_history (plan_id, plan_name, old_price, new_price, change_note, admin_id, admin_email, admin_role)
+          VALUES (?, 'Student (One-Time Admission Fee)', NULL, ?, ?, ?, ?, ?)
+        `, stu.id, stuFee, note, req.user.id, req.user.email, req.user.role);
+      }
+
+      let norm = await tx.get('SELECT * FROM membership_plans WHERE is_student_plan = 0 ORDER BY is_default DESC, display_order ASC, id ASC LIMIT 1');
+      if (norm) {
+        const oldAmt = getEffectiveOneTimeAdmissionFee(norm);
+        const statusChanged = Number(norm.is_active) !== normActiveFlag;
+        await tx.run(`
+          UPDATE membership_plans
+          SET price = ?, admission_fee = ?, billing_cycle = 'One-Time', is_active = ?,
+              updated_by_id = ?, updated_by_email = ?, updated_at = datetime('now', 'localtime')
+          WHERE id = ?
+        `, normFee, normFee, normActiveFlag, req.user.id, req.user.email, norm.id);
+        if (Math.abs(oldAmt - normFee) > 0.001 || statusChanged) {
+          await tx.run(`
+            INSERT INTO membership_price_history (plan_id, plan_name, old_price, new_price, change_note, admin_id, admin_email, admin_role)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `, norm.id, 'Normal (One-Time Admission Fee)', oldAmt, normFee, statusChanged ? `${note} [Status: ${normActiveFlag ? 'Active' : 'Inactive'}]` : note, req.user.id, req.user.email, req.user.role);
+        }
+      } else {
+        const ins = await tx.run(`
+          INSERT INTO membership_plans (name, billing_cycle, price, admission_fee, description, is_active, is_default, is_student_plan, display_order, updated_by_id, updated_by_email)
+          VALUES ('Normal', 'One-Time', ?, ?, 'One-Time Normal Admission Fee.', ?, 1, 0, 1, ?, ?)
+        `, normFee, normFee, normActiveFlag, req.user.id, req.user.email);
+        norm = { id: Number(ins.lastInsertRowid) };
+        await tx.run(`
+          INSERT INTO membership_price_history (plan_id, plan_name, old_price, new_price, change_note, admin_id, admin_email, admin_role)
+          VALUES (?, 'Normal (One-Time Admission Fee)', NULL, ?, ?, ?, ?, ?)
+        `, norm.id, normFee, note, req.user.id, req.user.email, req.user.role);
+      }
+
+      return {
+        student_plan_id: stu.id,
+        student_admission_fee: stuFee,
+        student_active: !!stuActiveFlag,
+        normal_plan_id: norm.id,
+        normal_admission_fee: normFee,
+        normal_active: !!normActiveFlag
+      };
+    });
+
+    await recordAudit('ADMISSION-FEES', 'Student & Normal Admission Fees', req.user.email, req.user.role, 'ADMISSION_FEES_UPDATED', null, `Student ₹${stuFee} (${stuActiveFlag ? 'Active' : 'Inactive'}) / Normal ₹${normFee} (${normActiveFlag ? 'Active' : 'Inactive'})`, `Updated Admission Fee settings: Student ₹${stuFee} (${stuActiveFlag ? 'Active' : 'Inactive'}), Normal ₹${normFee} (${normActiveFlag ? 'Active' : 'Inactive'}).`);
+    res.json({ success: true, ...result, message: `Saved Membership Fee Settings — Student: ₹${stuFee} (${stuActiveFlag ? 'Active' : 'Inactive'}), Normal: ₹${normFee} (${normActiveFlag ? 'Active' : 'Inactive'}).` });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ============================================================================
 // DYNAMIC MEMBERSHIP PLANS & PRICING MANAGEMENT
 // ============================================================================
 app.get('/api/membership-plans', optionalAuthenticate, async (req, res) => {
@@ -4831,7 +5146,7 @@ app.get('/api/membership-plans', optionalAuthenticate, async (req, res) => {
     const canSeeAll = includeInactive && req.user && RBAC.hasPermission(req.user.role, 'pricing.read');
     const sql = canSeeAll
       ? 'SELECT * FROM membership_plans ORDER BY is_default DESC, display_order ASC, id ASC'
-      : 'SELECT id, name, billing_cycle, price, description, benefits, is_active, is_default, is_student_plan, student_proof_label, student_eligibility_note, display_order, updated_at FROM membership_plans WHERE is_active = 1 ORDER BY is_default DESC, display_order ASC, id ASC';
+      : 'SELECT id, name, billing_cycle, price, admission_fee, description, benefits, is_active, is_default, is_student_plan, student_proof_label, student_eligibility_note, display_order, updated_at FROM membership_plans WHERE is_active = 1 ORDER BY is_default DESC, display_order ASC, id ASC';
     res.json(await dbAsync.prepare(sql).all());
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -4849,12 +5164,16 @@ app.get('/api/membership-plans/history', authenticate, requirePermission('pricin
 
 app.post('/api/membership-plans', authenticate, requirePermission('pricing.manage'), async (req, res) => {
   try {
-    const { name, billing_cycle, price, description, benefits, is_active, is_default, is_student_plan, student_proof_label, student_eligibility_note, change_note } = req.body || {};
+    const { name, billing_cycle, price, admission_fee, description, benefits, is_active, is_default, is_student_plan, student_proof_label, student_eligibility_note, change_note } = req.body || {};
     const cleanName = String(name || '').trim();
     if (!cleanName) return res.status(400).json({ error: 'Plan name is required.' });
     const numPrice = Number(price);
     if (price === undefined || price === null || price === '' || isNaN(numPrice) || numPrice < 0) {
-      return res.status(400).json({ error: 'Please enter a valid non-negative price (₹0 for free membership).' });
+      return res.status(400).json({ error: 'Please enter a valid non-negative membership fee (₹0 for free).' });
+    }
+    const numAdmissionFee = (admission_fee === undefined || admission_fee === null || admission_fee === '') ? 0 : Number(admission_fee);
+    if (isNaN(numAdmissionFee) || numAdmissionFee < 0) {
+      return res.status(400).json({ error: 'Please enter a valid non-negative one-time admission fee (₹0 if none).' });
     }
     const validCycles = ['Monthly', 'Yearly', 'Lifetime', 'One-Time', 'Free'];
     const finalCycle = numPrice === 0 && !validCycles.includes(billing_cycle)
@@ -4871,12 +5190,13 @@ app.post('/api/membership-plans', authenticate, requirePermission('pricing.manag
         await tx.run('UPDATE membership_plans SET is_default = 0');
       }
       const result = await tx.run(`
-        INSERT INTO membership_plans (name, billing_cycle, price, description, benefits, is_active, is_default, is_student_plan, student_proof_label, student_eligibility_note, display_order, updated_by_id, updated_by_email)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(display_order), 0) + 1 FROM membership_plans), ?, ?)
+        INSERT INTO membership_plans (name, billing_cycle, price, admission_fee, description, benefits, is_active, is_default, is_student_plan, student_proof_label, student_eligibility_note, display_order, updated_by_id, updated_by_email)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(display_order), 0) + 1 FROM membership_plans), ?, ?)
       `,
         cleanName,
         finalCycle,
         numPrice,
+        numAdmissionFee,
         String(description || '').trim(),
         String(benefits || '').trim(),
         activeFlag,
@@ -4914,7 +5234,7 @@ app.put('/api/membership-plans/:id', authenticate, requirePermission('pricing.ma
     const existing = await dbAsync.prepare('SELECT * FROM membership_plans WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Membership plan not found.' });
 
-    const { name, billing_cycle, price, description, benefits, is_active, is_default, is_student_plan, student_proof_label, student_eligibility_note, change_note } = req.body || {};
+    const { name, billing_cycle, price, admission_fee, description, benefits, is_active, is_default, is_student_plan, student_proof_label, student_eligibility_note, change_note } = req.body || {};
     const newName = name !== undefined ? String(name).trim() : existing.name;
     if (!newName) return res.status(400).json({ error: 'Plan name cannot be empty.' });
 
@@ -4932,6 +5252,15 @@ app.put('/api/membership-plans/:id', authenticate, requirePermission('pricing.ma
       newPrice = parsed;
     }
 
+    let newAdmissionFee = Number(existing.admission_fee || 0);
+    if (admission_fee !== undefined && admission_fee !== null && admission_fee !== '') {
+      const parsedAdm = Number(admission_fee);
+      if (isNaN(parsedAdm) || parsedAdm < 0) {
+        return res.status(400).json({ error: 'Please enter a valid non-negative one-time admission fee (₹0 if none).' });
+      }
+      newAdmissionFee = parsedAdm;
+    }
+
     const newDesc = description !== undefined ? String(description).trim() : existing.description;
     const newBenefits = benefits !== undefined ? String(benefits).trim() : existing.benefits;
     const newActive = is_active !== undefined ? (is_active ? 1 : 0) : existing.is_active;
@@ -4940,6 +5269,7 @@ app.put('/api/membership-plans/:id', authenticate, requirePermission('pricing.ma
     const newProofLabel = student_proof_label !== undefined ? String(student_proof_label).trim() : (existing.student_proof_label || '');
     const newEligNote = student_eligibility_note !== undefined ? String(student_eligibility_note).trim() : (existing.student_eligibility_note || '');
     const priceChanged = Math.abs(Number(existing.price) - Number(newPrice)) > 0.001;
+    const admFeeChanged = Math.abs(Number(existing.admission_fee || 0) - Number(newAdmissionFee)) > 0.001;
 
     await dbAsync.transaction(async (tx) => {
       if (newDefault) {
@@ -4947,18 +5277,24 @@ app.put('/api/membership-plans/:id', authenticate, requirePermission('pricing.ma
       }
       await tx.run(`
         UPDATE membership_plans SET
-          name = ?, billing_cycle = ?, price = ?, description = ?, benefits = ?,
+          name = ?, billing_cycle = ?, price = ?, admission_fee = ?, description = ?, benefits = ?,
           is_active = ?, is_default = ?, is_student_plan = ?, student_proof_label = ?, student_eligibility_note = ?,
           updated_by_id = ?, updated_by_email = ?,
           updated_at = datetime('now', 'localtime')
         WHERE id = ?
-      `, newName, newCycle, newPrice, newDesc, newBenefits, newActive, newDefault, newStudentFlag, newProofLabel, newEligNote, req.user.id, req.user.email, id);
+      `, newName, newCycle, newPrice, newAdmissionFee, newDesc, newBenefits, newActive, newDefault, newStudentFlag, newProofLabel, newEligNote, req.user.id, req.user.email, id);
 
       if (priceChanged) {
         await tx.run(`
           INSERT INTO membership_price_history (plan_id, plan_name, old_price, new_price, change_note, admin_id, admin_email, admin_role)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `, id, newName, existing.price, newPrice, String(change_note || 'Fee updated by admin').trim(), req.user.id, req.user.email, req.user.role);
+        `, id, newName, existing.price, newPrice, String(change_note || 'Membership fee updated by admin').trim(), req.user.id, req.user.email, req.user.role);
+      }
+      if (admFeeChanged) {
+        await tx.run(`
+          INSERT INTO membership_price_history (plan_id, plan_name, old_price, new_price, change_note, admin_id, admin_email, admin_role)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `, id, newName, Number(existing.admission_fee || 0), newAdmissionFee, String(change_note ? `One-Time Admission Fee: ${change_note}` : 'One-Time Admission Fee updated by admin').trim(), req.user.id, req.user.email, req.user.role);
       }
     });
 
@@ -5113,7 +5449,9 @@ app.post('/api/member-portal/lookup', authRateLimit, async (req, res) => {
     }
     const m = await dbAsync.prepare(`
       SELECT member_id, full_name, category, status, year_of_joining, blood_group, photo_url,
-             id_assigned_at, approved_at, membership_validity, phone
+             id_assigned_at, approved_at, membership_validity, phone,
+             admission_fee_paid, admission_fee_amount, admission_paid_at,
+             membership_plan_id, last_renewal_at, last_renewal_year
       FROM members
       WHERE UPPER(member_id) = ?
     `).get(memberId);
@@ -5121,6 +5459,21 @@ app.post('/api/member-portal/lookup', authRateLimit, async (req, res) => {
     if (!m || storedPhone !== cleanPhone) {
       return res.status(404).json({ error: 'No matching member record found for that Membership ID and mobile number.' });
     }
+    let matchedPlan = null;
+    if (m.membership_plan_id) {
+      matchedPlan = await dbAsync.prepare('SELECT id, name, billing_cycle, price FROM membership_plans WHERE id = ? AND is_active = 1').get(Number(m.membership_plan_id));
+    }
+    if (!matchedPlan && m.category) {
+      matchedPlan = await dbAsync.prepare('SELECT id, name, billing_cycle, price FROM membership_plans WHERE LOWER(name) = LOWER(?) AND is_active = 1').get(String(m.category).trim());
+    }
+    const curYear = new Date().getFullYear();
+    const baseYear = Number(m.last_renewal_year || m.year_of_joining || curYear);
+    const nextRenewalYear = Math.max(curYear, baseYear + 1);
+    const existingRenewal = await dbAsync.prepare(
+      "SELECT id, status, renewal_year, fee FROM admission_applications WHERE UPPER(member_id) = ? AND payment_type = 'renewal' AND renewal_year = ? AND status IN ('Pending Review', 'Approved')"
+    ).get(m.member_id.toUpperCase(), nextRenewalYear);
+    const renewalEligible = !!(m.status === 'Active' && matchedPlan && matchedPlan.billing_cycle !== 'Lifetime' && matchedPlan.billing_cycle !== 'One-Time');
+
     res.json({
       success: true,
       member: {
@@ -5133,11 +5486,162 @@ app.post('/api/member-portal/lookup', authRateLimit, async (req, res) => {
         photo_url: m.photo_url || '',
         id_assigned_at: m.id_assigned_at || '',
         approved_at: m.approved_at || '',
-        membership_validity: m.membership_validity || ''
+        membership_validity: m.membership_validity || '',
+        admission_fee_paid: !!m.admission_fee_paid,
+        admission_fee_amount: Number(m.admission_fee_amount || 0),
+        admission_paid_at: m.admission_paid_at || '',
+        last_renewal_at: m.last_renewal_at || '',
+        last_renewal_year: m.last_renewal_year || null
+      },
+      renewal: renewalEligible ? {
+        eligible: true,
+        plan_id: matchedPlan.id,
+        plan_name: matchedPlan.name,
+        billing_cycle: matchedPlan.billing_cycle,
+        admission_fee: 0, // ONE-TIME ONLY: never charged on renewal!
+        yearly_fee: Number(matchedPlan.price || 0),
+        renewal_year: nextRenewalYear,
+        existing_renewal: existingRenewal || null
+      } : {
+        eligible: false,
+        admission_fee: 0,
+        reason: m.status !== 'Active'
+          ? 'Only Active members can submit a yearly renewal.'
+          : (matchedPlan && (matchedPlan.billing_cycle === 'Lifetime' || matchedPlan.billing_cycle === 'One-Time')
+              ? `${matchedPlan.name} does not require yearly renewal.`
+              : 'No matching active renewable plan found. Please contact the club office.')
       }
     });
   } catch (err) {
     res.status(500).json({ error: 'Unable to retrieve member details.' });
+  }
+});
+
+// Yearly Membership Renewal (NEVER charges One-Time Admission Fee again!)
+app.post('/api/members/renew', formRateLimit, async (req, res) => {
+  try {
+    const data = req.body || {};
+    const memberId = String(data.member_id || '').trim().toUpperCase();
+    const cleanPhone = String(data.phone || '').replace(/[^0-9]/g, '').slice(-10);
+    if (!memberId || cleanPhone.length !== 10) {
+      return res.status(400).json({ error: 'Please provide your valid Membership ID and registered 10-digit mobile number.' });
+    }
+    const m = await dbAsync.prepare('SELECT * FROM members WHERE UPPER(member_id) = ?').get(memberId);
+    const storedPhone = m ? String(m.phone || '').replace(/[^0-9]/g, '').slice(-10) : '';
+    if (!m || storedPhone !== cleanPhone) {
+      return res.status(404).json({ error: 'No matching member record found for that Membership ID and mobile number.' });
+    }
+    if (m.status !== 'Active') {
+      return res.status(400).json({ error: 'Only Active members can renew their membership.' });
+    }
+
+    let plan = null;
+    if (m.membership_plan_id) {
+      plan = await dbAsync.prepare('SELECT * FROM membership_plans WHERE id = ? AND is_active = 1').get(Number(m.membership_plan_id));
+    }
+    if (!plan && m.category) {
+      plan = await dbAsync.prepare('SELECT * FROM membership_plans WHERE LOWER(name) = LOWER(?) AND is_active = 1').get(String(m.category).trim());
+    }
+    if (!plan) {
+      return res.status(400).json({ error: 'No active membership plan found for renewal. Please contact the club office.' });
+    }
+    if (plan.billing_cycle === 'Lifetime' || plan.billing_cycle === 'One-Time') {
+      return res.status(400).json({ error: `${plan.name} does not require yearly renewal.` });
+    }
+
+    const curYear = new Date().getFullYear();
+    const baseYear = Number(m.last_renewal_year || m.year_of_joining || curYear);
+    const renewalYear = Number(data.renewal_year) || Math.max(curYear, baseYear + 1);
+    if (renewalYear < curYear || renewalYear > curYear + 2) {
+      return res.status(400).json({ error: 'Invalid renewal year.' });
+    }
+
+    // Prevent duplicate renewal records for the same member + year!
+    const dupRenewal = await dbAsync.prepare(
+      "SELECT id, status FROM admission_applications WHERE UPPER(member_id) = ? AND payment_type = 'renewal' AND renewal_year = ? AND status IN ('Pending Review', 'Approved')"
+    ).get(m.member_id.toUpperCase(), renewalYear);
+    if (dupRenewal) {
+      return res.status(409).json({
+        code: 'DUPLICATE_RENEWAL',
+        error: `A yearly renewal for ${renewalYear} already exists (Ref: ${dupRenewal.id}, Status: ${dupRenewal.status}). Duplicate renewals are not permitted.`
+      });
+    }
+
+    // ALWAYS charge Yearly Membership Fee ONLY — NEVER include Admission Fee!
+    const admissionFee = 0;
+    const yearlyFee = Number(plan.price || 0);
+    if (data.fee !== undefined && data.fee !== null && String(data.fee).trim() !== '') {
+      const submittedFee = Number(data.fee);
+      if (isNaN(submittedFee) || Math.abs(submittedFee - yearlyFee) > 0.01) {
+        return res.status(409).json({
+          code: 'FEE_MISMATCH',
+          current_fee: yearlyFee,
+          admission_fee: 0,
+          yearly_fee: yearlyFee,
+          error: `Renewal fee mismatch. Yearly renewal for ${plan.name} charges only the Yearly Membership Fee (₹${yearlyFee}); the one-time Admission Fee is NOT charged again.`
+        });
+      }
+    }
+
+    const isFreeRenewal = yearlyFee === 0;
+    const finalPaymentMethod = isFreeRenewal ? 'Free' : (String(data.payment_method || 'UPI').trim());
+    const finalPaymentStatus = isFreeRenewal ? 'Not Required (Free)' : (String(data.payment_status || 'Paid').trim());
+    const finalTxId = isFreeRenewal ? `RENEW-FREE-${m.member_id}-${renewalYear}` : (String(data.transaction_id || '').trim() || 'N/A');
+    const cleanPayProofUrl = isFreeRenewal ? '' : String(data.payment_proof_url || '').trim();
+    if (!isFreeRenewal && finalPaymentStatus === 'Paid' && (finalTxId === 'N/A' || finalTxId.length < 4)) {
+      return res.status(400).json({ error: 'Please enter a valid UPI Transaction ID / UTR reference.' });
+    }
+    if (cleanPayProofUrl && !isSafeUrl(cleanPayProofUrl)) {
+      return res.status(400).json({ error: 'Invalid payment proof URL.' });
+    }
+    if (!isFreeRenewal && finalTxId !== 'N/A' && finalTxId.length >= 4) {
+      const dupTx = await dbAsync.prepare('SELECT id FROM admission_applications WHERE LOWER(transaction_id) = ?').get(finalTxId.toLowerCase());
+      if (dupTx) {
+        return res.status(409).json({ error: `Transaction reference '${finalTxId}' is already linked to another payment record (${dupTx.id}).` });
+      }
+    }
+
+    const appId = 'SS-REN-' + renewalYear + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+    await dbAsync.prepare(`
+      INSERT INTO admission_applications (
+        id, full_name, phone, email, present_address, type, plan_id,
+        payment_type, member_id, admission_fee_amount, membership_fee_amount, admission_fee_paid, renewal_year,
+        fee, payment_method, payment_status, payment_proof_url, transaction_id, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'renewal', ?, 0, ?, 1, ?, ?, ?, ?, ?, ?, 'Pending Review')
+    `).run(
+      appId,
+      m.full_name,
+      cleanPhone,
+      m.email || '',
+      m.present_address || 'Kumarghat',
+      plan.name,
+      plan.id,
+      m.member_id,
+      yearlyFee,
+      renewalYear,
+      yearlyFee,
+      finalPaymentMethod,
+      finalPaymentStatus,
+      cleanPayProofUrl,
+      finalTxId
+    );
+
+    await recordAudit(appId, m.full_name, 'Member Portal', 'Member', 'MEMBERSHIP_RENEWAL_SUBMITTED', null, 'Pending Review', `Submitted yearly renewal for ${m.member_id} (Year ${renewalYear}–${renewalYear + 1}, Yearly Fee ₹${yearlyFee}, Admission Fee ₹0).`);
+
+    res.status(201).json({
+      success: true,
+      id: appId,
+      member_id: m.member_id,
+      payment_type: 'renewal',
+      admission_fee: 0,
+      membership_fee: yearlyFee,
+      fee: yearlyFee,
+      renewal_year: renewalYear,
+      status: 'Pending Review',
+      message: `Yearly renewal submitted (Ref: ${appId}). Only the Yearly Membership Fee (₹${yearlyFee}) is charged — one-time Admission Fee is NOT charged again.`
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 
@@ -5200,7 +5704,6 @@ app.get('/admin/dashboard', (req, res) => res.redirect('/admin.html'));
 app.get('/dashboard', (req, res) => res.redirect('/admin.html'));
 app.get('/existing-registration', (req, res) => res.sendFile(path.join(__dirname, 'existing-registration.html')));
 app.get('/donate', (req, res) => res.sendFile(path.join(__dirname, 'donate.html')));
-app.get('/blood-donation', (req, res) => res.sendFile(path.join(__dirname, 'blood-donation.html')));
 app.get('/gallery', (req, res) => res.sendFile(path.join(__dirname, 'gallery.html')));
 app.get('/notices', (req, res) => res.sendFile(path.join(__dirname, 'notices.html')));
 app.get('/durga-puja', (req, res) => res.sendFile(path.join(__dirname, 'durga-puja.html')));

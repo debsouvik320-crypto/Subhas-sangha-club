@@ -432,6 +432,24 @@ async function runSchemaAndMigrations(exec) {
       if (!admCols.includes('student_proof_url')) await exec.exec("ALTER TABLE admission_applications ADD COLUMN student_proof_url TEXT DEFAULT '';");
       if (!admCols.includes('student_verification_status')) await exec.exec("ALTER TABLE admission_applications ADD COLUMN student_verification_status TEXT DEFAULT 'Not Required';");
       if (!admCols.includes('payment_proof_url')) await exec.exec("ALTER TABLE admission_applications ADD COLUMN payment_proof_url TEXT DEFAULT '';");
+      if (!admCols.includes('payment_type')) await exec.exec("ALTER TABLE admission_applications ADD COLUMN payment_type TEXT NOT NULL DEFAULT 'initial_admission';");
+      if (!admCols.includes('member_id')) await exec.exec("ALTER TABLE admission_applications ADD COLUMN member_id TEXT DEFAULT '';");
+      if (!admCols.includes('admission_fee_amount')) await exec.exec('ALTER TABLE admission_applications ADD COLUMN admission_fee_amount REAL NOT NULL DEFAULT 0;');
+      if (!admCols.includes('membership_fee_amount')) await exec.exec('ALTER TABLE admission_applications ADD COLUMN membership_fee_amount REAL NOT NULL DEFAULT 0;');
+      if (!admCols.includes('admission_fee_paid')) await exec.exec('ALTER TABLE admission_applications ADD COLUMN admission_fee_paid INTEGER NOT NULL DEFAULT 0;');
+      if (!admCols.includes('renewal_year')) await exec.exec('ALTER TABLE admission_applications ADD COLUMN renewal_year INTEGER;');
+    }
+    const memFeeCols = (await exec.all('PRAGMA table_info(members)')).map(c => c.name);
+    if (memFeeCols.length > 0) {
+      if (!memFeeCols.includes('admission_fee_paid')) await exec.exec('ALTER TABLE members ADD COLUMN admission_fee_paid INTEGER NOT NULL DEFAULT 0;');
+      if (!memFeeCols.includes('admission_fee_amount')) await exec.exec('ALTER TABLE members ADD COLUMN admission_fee_amount REAL NOT NULL DEFAULT 0;');
+      if (!memFeeCols.includes('admission_paid_at')) await exec.exec('ALTER TABLE members ADD COLUMN admission_paid_at TEXT;');
+      if (!memFeeCols.includes('membership_plan_id')) await exec.exec('ALTER TABLE members ADD COLUMN membership_plan_id INTEGER;');
+      if (!memFeeCols.includes('last_renewal_at')) await exec.exec('ALTER TABLE members ADD COLUMN last_renewal_at TEXT;');
+      if (!memFeeCols.includes('last_renewal_year')) await exec.exec('ALTER TABLE members ADD COLUMN last_renewal_year INTEGER;');
+      if (!memFeeCols.includes('id_type')) await exec.exec("ALTER TABLE members ADD COLUMN id_type TEXT DEFAULT '';");
+      if (!memFeeCols.includes('id_number')) await exec.exec("ALTER TABLE members ADD COLUMN id_number TEXT DEFAULT '';");
+      if (!memFeeCols.includes('id_document_url')) await exec.exec("ALTER TABLE members ADD COLUMN id_document_url TEXT DEFAULT '';");
     }
     const donTbl = await exec.get("SELECT sql FROM sqlite_master WHERE type='table' AND name='donations'");
     if (donTbl && donTbl.sql && (!donTbl.sql.includes("'Rejected'") || !donTbl.sql.includes('payment_proof_url'))) {
@@ -465,6 +483,7 @@ async function runSchemaAndMigrations(exec) {
     }
     const planCols = (await exec.all('PRAGMA table_info(membership_plans)')).map(c => c.name);
     if (planCols.length > 0) {
+      if (!planCols.includes('admission_fee')) await exec.exec('ALTER TABLE membership_plans ADD COLUMN admission_fee REAL NOT NULL DEFAULT 0;');
       if (!planCols.includes('is_student_plan')) await exec.exec('ALTER TABLE membership_plans ADD COLUMN is_student_plan INTEGER NOT NULL DEFAULT 0;');
       if (!planCols.includes('student_proof_label')) await exec.exec("ALTER TABLE membership_plans ADD COLUMN student_proof_label TEXT DEFAULT '';");
       if (!planCols.includes('student_eligibility_note')) await exec.exec("ALTER TABLE membership_plans ADD COLUMN student_eligibility_note TEXT DEFAULT '';");

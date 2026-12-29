@@ -402,6 +402,8 @@
       return request('/api/members', { method: 'POST', body: JSON.stringify(data) });
     },
     updateMember: (id, data) => request(`/api/members/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+    uploadMemberDocument: (id, formData) => request(`/api/members/${id}/document`, { method: 'POST', body: formData }),
+    deleteMemberDocument: (id) => request(`/api/members/${id}/document`, { method: 'DELETE' }),
     updateMemberStatus: (id, payload) => request(`/api/members/${id}/status`, { method: 'POST', body: JSON.stringify(payload) }),
     registerExistingMember: (data) => {
       if (data instanceof FormData) {
@@ -579,6 +581,7 @@
     getAdmissions: () => request('/api/admissions'),
     updateAdmissionStatus: (id, status) => request(`/api/admissions/${id}/status`, { method: 'PUT', body: JSON.stringify({ status }) }),
     verifyStudentAdmission: (id, verification_status, note = '') => request(`/api/admissions/${id}/verify-student`, { method: 'POST', body: JSON.stringify({ verification_status, note }) }),
+    submitMemberRenewal: (data) => request('/api/members/renew', { method: 'POST', body: JSON.stringify(data) }),
     deleteAdmission: (id) => request(`/api/admissions/${id}`, { method: 'DELETE' }),
 
     // 15. Contact Messages
@@ -624,7 +627,9 @@
     updateMeeting: (id, data) => request(`/api/meetings/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
     deleteMeeting: (id) => request(`/api/meetings/${id}`, { method: 'DELETE' }),
 
-    // 21. Dynamic Membership Plans & Pricing Management
+    // 21. Dynamic One-Time Admission Fees & Membership Plans
+    getAdmissionFees: (includeInactive = false) => request('/api/admission-fees' + (includeInactive ? '?include_inactive=1' : '')),
+    updateAdmissionFees: (data) => request('/api/admission-fees', { method: 'PUT', body: JSON.stringify(data) }),
     getMembershipPlans: (includeInactive = false) => request('/api/membership-plans' + (includeInactive ? '?include_inactive=1' : '')),
     getMembershipPriceHistory: () => request('/api/membership-plans/history'),
     createMembershipPlan: (data) => request('/api/membership-plans', { method: 'POST', body: JSON.stringify(data) }),

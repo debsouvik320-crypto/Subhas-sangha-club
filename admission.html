@@ -396,18 +396,19 @@ footer span { color:var(--gold); }
 
         <div class="grid">
           <div class="field">
-            <label for="membershipType">Membership Plan <span class="star">*</span></label>
+            <label for="membershipType">Membership Category <span class="star">*</span></label>
             <select id="membershipType" name="membershipType" required>
-              <option value="">Loading active plans...</option>
+              <option value="">Select category</option>
+              <option value="Student">Student Membership</option>
+              <option value="Normal">Normal Membership</option>
             </select>
           </div>
           <div class="field">
-            <label>Application Year</label>
-            <input type="text" id="applicationYear" value="" readonly>
+            <label for="admissionFeeField">Admission Fee (₹)</label>
+            <input type="text" id="admissionFeeField" value="" placeholder="Select category first" readonly aria-readonly="true" style="color:var(--gold);font-weight:700">
+            <small class="help">One-time payment only · Automatically synced from Admin Panel</small>
           </div>
         </div>
-
-        <div id="livePlansPreview" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:16px"></div>
 
         <!-- Dedicated Student Eligibility Verification (strictly separate from Section 03 Identity Verification & Admission Fees!) -->
         <div id="studentVerificationBox" style="display:none;margin-top:20px;padding:18px;border-radius:12px;background:rgba(121,224,220,.06);border:1px solid rgba(121,224,220,.35)">
@@ -438,22 +439,22 @@ footer span { color:var(--gold); }
           </div>
         </div>
 
-        <div class="payment-card" style="margin-top:20px">
+        <div class="payment-card" id="feeBreakdownCard" style="display:none;margin-top:20px">
           <h3 style="font-family:Cinzel,serif;color:var(--gold);margin-top:0">
-            Membership Fee
+            One-Time Admission Fee
           </h3>
 
           <div class="fee-row">
-            <span>Selected Membership</span>
-            <strong id="feeType">Not selected</strong>
+            <span>Membership Category</span>
+            <strong id="feeType">—</strong>
           </div>
-          <div class="fee-row">
-            <span>Membership Fee</span>
+          <div class="fee-row" style="border-top:1px solid rgba(233,201,130,.45);padding-top:15px">
+            <span><strong id="admissionFeeLabel">Admission Fee</strong> <small style="color:var(--muted);font-weight:400">(One-time payment only)</small></span>
             <span class="fee-amount" id="feeAmount">—</span>
           </div>
 
           <small class="help" id="feePlanNote">
-            Live membership fees are synchronized directly from the club database.
+            One-time Admission Fee is collected only once during new member registration and is never charged again.
           </small>
 
           <div id="freeMembershipBanner" style="display:none;margin:14px 0;padding:12px 14px;border-radius:10px;background:rgba(46,204,113,.12);border:1px solid rgba(46,204,113,.4);color:#2ecc71;font-size:13px">
@@ -614,78 +615,46 @@ if (copyAdmUpiBtn) {
   });
 }
 
-// Dynamic membership plans loaded strictly from the database (never hardcoded!)
-let ACTIVE_PLANS = [];
+// Dynamic One-Time Admission Fees loaded strictly from Admin Panel (never hardcoded!)
+let ADMISSION_FEES = { student: null, normal: null };
 
 function escTxt(s) {
   return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-function getSelectedPlan() {
+function getSelectedCategoryInfo() {
   const val = membershipType.value;
-  return ACTIVE_PLANS.find(p => String(p.id) === String(val) || p.name === val) || null;
+  if (val === "Student") return ADMISSION_FEES.student || null;
+  if (val === "Normal") return ADMISSION_FEES.normal || null;
+  return null;
 }
 
-async function loadDynamicMembershipPlans() {
-  const yrEl = document.getElementById("applicationYear");
-  if (yrEl) yrEl.value = String(new Date().getFullYear());
+async function loadDynamicAdmissionFees() {
   try {
-    const plans = await ClubAPI.getMembershipPlans(false);
-    ACTIVE_PLANS = Array.isArray(plans) ? plans : [];
+    const data = await ClubAPI.getAdmissionFees();
+    ADMISSION_FEES = {
+      student: data && data.student ? data.student : null,
+      normal: data && data.normal ? data.normal : null
+    };
   } catch (_) {
-    ACTIVE_PLANS = [];
+    ADMISSION_FEES = { student: null, normal: null };
   }
-
-  const prevVal = membershipType.value;
-  membershipType.innerHTML = "";
-  const cardsEl = document.getElementById("livePlansPreview");
-  if (cardsEl) cardsEl.innerHTML = "";
-
-  if (!ACTIVE_PLANS.length) {
-    const opt = document.createElement("option");
-    opt.value = "";
-    opt.textContent = "No active membership plans configured yet";
-    membershipType.appendChild(opt);
-    if (cardsEl) {
-      cardsEl.innerHTML = `<div style="grid-column:1/-1;padding:12px 14px;border-radius:10px;border:1px dashed var(--border);color:var(--muted);font-size:12.5px">Membership plans are being configured by the club administration. Please contact the club office or check back shortly.</div>`;
-    }
-    updatePayment();
-    return;
+  const prev = membershipType.value;
+  membershipType.innerHTML = '<option value="">Select category</option>';
+  if (ADMISSION_FEES.student) {
+    const o = document.createElement("option");
+    o.value = "Student";
+    o.textContent = "Student Membership";
+    if (prev === "Student") o.selected = true;
+    membershipType.appendChild(o);
   }
-
-  const defOpt = document.createElement("option");
-  defOpt.value = "";
-  defOpt.textContent = "Select membership plan";
-  membershipType.appendChild(defOpt);
-
-  ACTIVE_PLANS.forEach(p => {
-    const isFree = Number(p.price) === 0;
-    const opt = document.createElement("option");
-    opt.value = String(p.id);
-    opt.textContent = `${p.name} (${p.billing_cycle}) — ${isFree ? 'FREE (₹0)' : '₹' + Number(p.price).toLocaleString('en-IN')}`;
-    if (prevVal && String(p.id) === String(prevVal)) opt.selected = true;
-    else if (!prevVal && p.is_default) opt.selected = true;
-    membershipType.appendChild(opt);
-
-    if (cardsEl) {
-      const card = document.createElement("div");
-      card.style.cssText = "padding:14px;border-radius:12px;background:rgba(16,41,67,.75);border:1px solid var(--border);cursor:pointer;transition:.2s";
-      // Strictly display ONLY fee/plan details — never identity verification documents!
-      card.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
-          <strong style="color:var(--gold);font-family:Cinzel,serif;font-size:14px;text-transform:uppercase">${escTxt(p.name)}</strong>
-          <span style="font-size:10.5px;color:${p.is_student_plan ? '#2ecc71' : 'var(--teal)'};border:1px solid ${p.is_student_plan ? 'rgba(46,204,113,.4)' : 'rgba(121,224,220,.35)'};padding:2px 8px;border-radius:99px">${p.is_student_plan ? 'Student · ' : ''}${escTxt(p.billing_cycle)}</span>
-        </div>
-        <div style="font-size:22px;font-weight:700;color:${isFree ? '#2ecc71' : 'var(--ivory)'}">${isFree ? 'FREE (₹0)' : '₹' + Number(p.price).toLocaleString('en-IN')}</div>
-        ${p.description ? `<p style="font-size:12px;color:var(--muted);margin-top:6px">${escTxt(p.description)}</p>` : ''}
-      `;
-      card.addEventListener("click", () => {
-        membershipType.value = String(p.id);
-        updatePayment();
-      });
-      cardsEl.appendChild(card);
-    }
-  });
+  if (ADMISSION_FEES.normal) {
+    const o = document.createElement("option");
+    o.value = "Normal";
+    o.textContent = "Normal Membership";
+    if (prev === "Normal") o.selected = true;
+    membershipType.appendChild(o);
+  }
   updatePayment();
 }
 
@@ -707,40 +676,68 @@ const statusBox = document.getElementById("status");
 dob.max = new Date().toISOString().split("T")[0];
 
 function updatePayment() {
-  const plan = getSelectedPlan();
+  const catVal = membershipType.value;
+  const info = getSelectedCategoryInfo();
+  const feeCard = document.getElementById("feeBreakdownCard");
   const feeEl = document.getElementById("feeAmount");
+  const admFeeField = document.getElementById("admissionFeeField");
+  const admLabelEl = document.getElementById("admissionFeeLabel");
   const feeTypeEl = document.getElementById("feeType");
   const noteEl = document.getElementById("feePlanNote");
   const freeBanner = document.getElementById("freeMembershipBanner");
   const payWrap = document.getElementById("paymentControlsWrap");
   const submitBtn = form.querySelector('button[type="submit"]');
   const payMethodEl = document.getElementById("paymentMethod");
-
-  if (!plan) {
-    feeTypeEl.textContent = "Not selected";
-    feeEl.textContent = "—";
-    if (freeBanner) freeBanner.style.display = "none";
-    if (payWrap) payWrap.style.display = "block";
-    if (payMethodEl) payMethodEl.required = true;
-    paymentStatus.required = true;
-    payButton.href = "#";
-    payButton.textContent = "Select Membership Plan First";
-    if (submitBtn) submitBtn.textContent = "Submit Application";
-    return;
-  }
-
-  const fee = Number(plan.price);
-  const isFree = fee === 0;
-  const isStudent = !!plan.is_student_plan;
-  feeTypeEl.textContent = `${plan.name} (${plan.billing_cycle})`;
-  feeEl.textContent = isFree ? "FREE (₹0)" : "₹" + fee.toLocaleString("en-IN");
-  if (noteEl) noteEl.textContent = plan.description || `${plan.billing_cycle} membership plan synchronized live from the database.`;
-
-  // Toggle dedicated Student Eligibility Verification section (strictly separate from Identity Verification & Admission Fees!)
   const stuBox = document.getElementById("studentVerificationBox");
   const stuInst = document.getElementById("studentInstitution");
   const stuType = document.getElementById("studentProofType");
   const stuNum = document.getElementById("studentProofNumber");
+
+  // Do NOT display any fee before selecting Student Membership or Normal Membership
+  if (!catVal) {
+    if (feeCard) feeCard.style.display = "none";
+    if (stuBox) stuBox.style.display = "none";
+    if (stuInst) stuInst.required = false;
+    if (stuType) stuType.required = false;
+    if (stuNum) stuNum.required = false;
+    if (feeTypeEl) feeTypeEl.textContent = "—";
+    if (feeEl) feeEl.textContent = "—";
+    if (admFeeField) admFeeField.value = "";
+    if (freeBanner) freeBanner.style.display = "none";
+    if (payWrap) payWrap.style.display = "none";
+    if (payMethodEl) payMethodEl.required = false;
+    paymentStatus.required = false;
+    transactionId.required = false;
+    payButton.href = "#";
+    payButton.textContent = "Continue to Official UPI Payment";
+    if (submitBtn) submitBtn.textContent = "Submit Application";
+    return;
+  }
+
+  if (!info) {
+    if (admFeeField) admFeeField.value = "Unavailable";
+    if (feeCard) feeCard.style.display = "none";
+    return;
+  }
+
+  if (feeCard) feeCard.style.display = "block";
+
+  const admissionFee = Number(info.amount || 0);
+  const isFree = admissionFee === 0;
+  const isStudent = catVal === "Student";
+
+  feeTypeEl.textContent = catVal;
+  if (admLabelEl) admLabelEl.textContent = `${catVal} Admission Fee`;
+  const formattedFee = isFree ? "FREE (₹0)" : "₹" + admissionFee.toLocaleString("en-IN");
+  feeEl.textContent = formattedFee;
+  if (admFeeField) admFeeField.value = formattedFee;
+  if (noteEl) {
+    noteEl.textContent = info.description
+      ? `${info.description} — One-Time Admission Fee only.`
+      : "One-Time Admission Fee only. Collected once during initial registration and never charged again.";
+  }
+
+  // Toggle dedicated Student Eligibility Verification section (strictly separate from Identity Verification!)
   const stuNote = document.getElementById("studentEligibilityNoteText");
   const stuHelp = document.getElementById("studentProofHelp");
   if (stuBox) stuBox.style.display = isStudent ? "block" : "none";
@@ -748,8 +745,8 @@ function updatePayment() {
   if (stuType) stuType.required = isStudent;
   if (stuNum) stuNum.required = isStudent;
   if (isStudent) {
-    const labelStr = (plan.student_proof_label || "Student ID Card or Bonafide Certificate").trim();
-    if (stuNote) stuNote.textContent = plan.student_eligibility_note || "Valid proof of current enrollment is required before approving Student Membership.";
+    const labelStr = (info.student_proof_label || "Student ID Card or Bonafide Certificate").trim();
+    if (stuNote) stuNote.textContent = info.student_eligibility_note || "Valid proof of current enrollment is required before approving Student membership.";
     if (stuHelp) stuHelp.textContent = `Accepted proof: ${labelStr} (JPG/PNG/WebP/PDF, max 10 MB).`;
     if (stuType) {
       const opts = labelStr.split(/\s+or\s+|,|\/|\n/i).map(s => s.trim()).filter(Boolean);
@@ -763,8 +760,8 @@ function updatePayment() {
     if (freeBanner) {
       freeBanner.style.display = "block";
       freeBanner.innerHTML = isStudent
-        ? `✓ <strong>Student Membership Fee: ₹0 (Free).</strong> Payment is skipped; membership will be activated after student eligibility verification by club administrators.`
-        : `✓ <strong>Free Membership (₹0):</strong> No payment required! Payment steps are skipped and your membership activates immediately upon submission.`;
+        ? `✓ <strong>Student Admission Fee: ₹0 (Free).</strong> Payment is skipped; membership will be activated after student eligibility verification by club administrators.`
+        : `✓ <strong>Normal Admission Fee: ₹0 (Free).</strong> No payment required! Your membership activates immediately upon submission.`;
     }
     if (payWrap) payWrap.style.display = "none";
     if (payMethodEl) payMethodEl.required = false;
@@ -778,7 +775,7 @@ function updatePayment() {
   if (payWrap) payWrap.style.display = "block";
   if (payMethodEl) payMethodEl.required = true;
   paymentStatus.required = true;
-  if (submitBtn) submitBtn.textContent = isStudent ? `Submit Student Application (₹${fee.toLocaleString("en-IN")})` : `Submit Application (₹${fee.toLocaleString("en-IN")})`;
+  if (submitBtn) submitBtn.textContent = `Submit ${catVal} Application (₹${admissionFee.toLocaleString("en-IN")})`;
 
   if (!CLUB_UPI_ENABLED) {
     payButton.href = "#";
@@ -795,12 +792,12 @@ function updatePayment() {
   const upiLink = new URL("upi://pay");
   upiLink.searchParams.set("pa", CLUB_UPI_ID);
   upiLink.searchParams.set("pn", CLUB_UPI_NAME);
-  upiLink.searchParams.set("am", String(fee));
+  upiLink.searchParams.set("am", String(admissionFee));
   upiLink.searchParams.set("cu", "INR");
-  upiLink.searchParams.set("tn", `Subhas Sangha ${plan.name} Membership`);
+  upiLink.searchParams.set("tn", `Subhas Sangha ${catVal} Admission Fee`);
 
   payButton.href = upiLink.toString();
-  payButton.textContent = "Pay ₹" + fee.toLocaleString("en-IN") + " via UPI";
+  payButton.textContent = `Pay ₹${admissionFee.toLocaleString("en-IN")} Admission Fee via UPI`;
 }
 
 membershipType.addEventListener("change", updatePayment);
@@ -952,13 +949,16 @@ form.addEventListener("submit", async function(event) {
   event.preventDefault();
   statusBox.style.display = "none";
 
-  const selectedPlan = getSelectedPlan();
-  if (ACTIVE_PLANS.length > 0 && !selectedPlan) {
-    alert("Please select an active membership plan.");
+  const catVal = membershipType.value;
+  const selectedInfo = getSelectedCategoryInfo();
+  if (!catVal || !selectedInfo) {
+    alert("Please select a Membership Category (Student or Normal).");
     return;
   }
-  const isFreePlan = selectedPlan && Number(selectedPlan.price) === 0;
-  const isStudentPlan = selectedPlan && !!selectedPlan.is_student_plan;
+  const submittedAdmissionFee = Number(selectedInfo.amount || 0);
+  const submittedFee = submittedAdmissionFee;
+  const isFreePlan = submittedAdmissionFee === 0;
+  const isStudentPlan = catVal === "Student";
 
   const memberPhotoOK = validateFile(
     document.getElementById("memberPhoto"), 10, "Member photo", true
@@ -994,7 +994,6 @@ form.addEventListener("submit", async function(event) {
 
   const applicationId =
     "SS-APP-" + new Date().getFullYear() + "-" + Math.random().toString(36).slice(2, 8).toUpperCase();
-  const submittedFee = selectedPlan ? Number(selectedPlan.price) : 0;
   const submitBtn = form.querySelector('button[type="submit"]');
   if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Submitting securely..."; }
 
@@ -1036,8 +1035,10 @@ form.addEventListener("submit", async function(event) {
     idNumber: idNumber.value.trim().toUpperCase(),
     introducerName: document.getElementById("introducerName").value.trim(),
     introducerPhone: document.getElementById("introducerPhone").value.trim(),
-    planId: selectedPlan ? selectedPlan.id : null,
-    type: selectedPlan ? selectedPlan.name : "General",
+    category: catVal,
+    planId: selectedInfo.plan_id,
+    type: catVal,
+    admissionFee: submittedAdmissionFee,
     fee: submittedFee,
     studentInstitution: isStudentPlan ? document.getElementById("studentInstitution").value.trim() : "",
     studentProofType: isStudentPlan ? document.getElementById("studentProofType").value.trim() : "",
@@ -1058,7 +1059,7 @@ form.addEventListener("submit", async function(event) {
     const res = await resp.json().catch(() => ({}));
     if (!resp.ok) {
       if (resp.status === 409 && res.code === "FEE_MISMATCH") {
-        await loadDynamicMembershipPlans();
+        await loadDynamicAdmissionFees();
       }
       throw new Error(res.error || "Unable to submit application.");
     }
@@ -1068,7 +1069,7 @@ form.addEventListener("submit", async function(event) {
         <strong style="font-size:16px;color:#2ecc71">✓ Free Membership Activated Immediately!</strong>
         <p>Application Ref: <strong>${escTxt(res.id)}</strong></p>
         <div class="application-id">${escTxt(res.member_id || res.id)}</div>
-        <p>Plan: <strong>${escTxt(res.plan_name)}</strong> · Fee: <strong>₹0 (Free)</strong> · Status: <strong>Active</strong></p>
+        <p>Category: <strong>${escTxt(res.category || res.plan_name)}</strong> · One-Time Admission Fee: <strong>₹0 (Free)</strong> · Status: <strong>Active</strong></p>
         <p style="margin-top:8px;color:var(--teal)">No payment was required. Welcome to Subhas Sangha Club!</p>
       `;
     } else if (res.is_student) {
@@ -1076,8 +1077,8 @@ form.addEventListener("submit", async function(event) {
         <strong style="font-size:16px;color:var(--teal)">✓ Student Membership Application Submitted</strong>
         <p>Application Reference ID:</p>
         <div class="application-id">${escTxt(res.id)}</div>
-        <p>Plan: <strong>${escTxt(res.plan_name)}</strong> · Fee: <strong>${Number(res.fee) === 0 ? '₹0 (Free)' : '₹' + Number(res.fee).toLocaleString('en-IN')}</strong> · Eligibility: <strong>Pending Verification</strong></p>
-        <p style="margin-top:8px;color:var(--muted)">Your student proof will be verified by club administrators before final approval.</p>
+        <p>Category: <strong>Student</strong> · One-Time Admission Fee: <strong>${Number(res.fee) === 0 ? '₹0 (Free)' : '₹' + Number(res.fee).toLocaleString('en-IN')}</strong></p>
+        <p style="margin-top:8px;color:var(--muted)">Eligibility Status: <strong>Pending Verification</strong>. Your student proof will be verified by club administrators before final approval.</p>
       `;
     } else {
       const paymentMessage = payload.paymentStatus === "Paid"
@@ -1087,7 +1088,7 @@ form.addEventListener("submit", async function(event) {
         <strong style="font-size:16px;color:var(--teal)">✓ Membership Application Successfully Submitted</strong>
         <p>Application Reference ID:</p>
         <div class="application-id">${escTxt(res.id)}</div>
-        <p>Plan: <strong>${escTxt(res.plan_name)}</strong> · Verified Fee: <strong>₹${Number(res.fee).toLocaleString("en-IN")}</strong></p>
+        <p>Category: <strong>Normal</strong> · One-Time Admission Fee: <strong>₹${Number(res.fee).toLocaleString("en-IN")}</strong></p>
         <p>${paymentMessage}</p>
       `;
     }
@@ -1105,7 +1106,7 @@ form.addEventListener("submit", async function(event) {
 });
 
 loadDynamicIdentityDocuments();
-loadDynamicMembershipPlans();
+loadDynamicAdmissionFees();
 </script>
 </body>
 </html>

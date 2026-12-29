@@ -258,7 +258,7 @@ footer span { color: var(--gold); }
 <main class="container">
   <div class="notice">
     <strong>Club Notice for Existing Members:</strong>
-    This form is strictly for existing and historical members of Subhas Sangha Kumarghat.
+    This form is strictly for existing and former members of Subhas Sangha Kumarghat.
     Registration is completely free of charge. No payment gateway or renewal fee is required.
     All submissions are initially saved as <strong>Pending Verification</strong> and will be reviewed and officially approved by the managing committee.
   </div>
@@ -307,6 +307,26 @@ footer span { color: var(--gold); }
             <input type="file" id="photoFile" name="photo" accept="image/jpeg,image/png,image/webp">
             <small class="help">JPG, PNG or WebP image for your digital membership profile.</small>
           </div>
+          <div class="field">
+            <label for="idType">Identity Document Type <span class="star">*</span></label>
+            <select id="idType" name="id_type" required>
+              <option value="">Loading documents...</option>
+            </select>
+            <small class="help">Accepted identity verification documents configured by the club administration.</small>
+          </div>
+          <div class="field">
+            <label for="idNumber">Document Number <span class="star">*</span></label>
+            <input id="idNumber" name="id_number" required autocomplete="off" placeholder="Select document type first">
+            <small id="idHelp" class="help">Select a document type first.</small>
+          </div>
+          <div class="field full">
+            <label for="idDocument">Upload Identity Document (Aadhaar Card / Supporting Document) <span class="star">*</span></label>
+            <input type="file" id="idDocument" name="idDocument" accept=".pdf,.jpg,.jpeg,.png,image/jpeg,image/png,application/pdf" required>
+            <small class="help">Supported formats: PDF, JPG, JPEG, or PNG. Maximum 10 MB. Use masked Aadhaar only.</small>
+          </div>
+        </div>
+        <div class="notice" style="margin:14px 0 0;border-color:rgba(233,201,130,.28);background:rgba(233,201,130,.05);color:#e6d8b7">
+          Identity &amp; Document Privacy: Uploaded documents and document numbers are restricted strictly to authorized club administrators and are never displayed publicly.
         </div>
       </section>
 
@@ -341,15 +361,10 @@ footer span { color: var(--gold); }
         </div>
       </section>
 
-      <!-- 03 HISTORICAL CLUB MEMBERSHIP DETAILS -->
+      <!-- 03 EXISTING CLUB MEMBERSHIP DETAILS -->
       <section class="section">
-        <h3 class="section-title"><span class="section-number">03</span> Historical Club Membership Details</h3>
+        <h3 class="section-title"><span class="section-number">03</span> Existing Club Membership Details</h3>
         <div class="grid">
-          <div class="field">
-            <label for="originalMembershipNo">Original Club Membership Number (If available)</label>
-            <input id="originalMembershipNo" name="original_membership_no" placeholder="e.g. SS-OLD-014 or SS-1985-0014">
-            <small class="help">Your existing physical membership card number or old receipt number, if known.</small>
-          </div>
           <div class="field">
             <label for="yearOfJoining">Year of Joining the Club <span class="star">*</span></label>
             <input id="yearOfJoining" name="year_of_joining" type="number" min="1979" max="2026"
@@ -359,20 +374,12 @@ footer span { color: var(--gold); }
           <div class="field">
             <label for="category">Current Membership Category <span class="star">*</span></label>
             <select id="category" name="category" required>
-              <option value="General">General Member</option>
-              <option value="Life">Life Member</option>
-              <option value="Executive">Executive / Active Member</option>
-              <option value="Senior / Veteran">Senior / Veteran Member</option>
-              <option value="Founder">Founder Member</option>
-              <option value="Volunteer">Volunteer Member</option>
+              <option value="General Member" selected>General Member</option>
             </select>
-          </div>
-          <div class="field">
-            <label for="committeeHistory">Past Committee Roles / Activities (Optional)</label>
-            <input id="committeeHistory" name="committee_history" placeholder="e.g. Former Sports Secretary (1995)">
+            <small class="help">All regular club members are classified as General Members. Committee roles are managed separately.</small>
           </div>
           <div class="field full">
-            <label for="notes">Additional Archival Notes (Optional)</label>
+            <label for="notes">Additional Notes (Optional)</label>
             <textarea id="notes" name="notes" maxlength="500"
                       placeholder="Any additional information regarding your association with Subhas Sangha Club"></textarea>
           </div>
@@ -384,7 +391,7 @@ footer span { color: var(--gold); }
         <div class="free-guarantee-box">
           <h4>Zero Registration Fee Guarantee</h4>
           <p>
-            In accordance with Subhas Sangha Club rules, all existing, veteran, and historical members are entitled to free enrolment.
+            In accordance with Subhas Sangha Club rules, all existing and veteran members are entitled to free enrolment.
             You will NOT be asked for any payment, UPI transfer, or payment gateway details.
           </p>
         </div>
@@ -431,6 +438,104 @@ const presentAddress = document.getElementById("presentAddress");
 const permanentAddress = document.getElementById("permanentAddress");
 const statusResult = document.getElementById("statusResult");
 const submitBtn = document.getElementById("submitBtn");
+const idType = document.getElementById("idType");
+const idNumber = document.getElementById("idNumber");
+const idHelp = document.getElementById("idHelp");
+const idDocument = document.getElementById("idDocument");
+
+// Dynamically load Identity Verification document types from Admin Panel (shared with New Member Registration)
+let ACTIVE_IDENTITY_DOCS = [];
+
+function getSelectedIdentityDoc() {
+  return ACTIVE_IDENTITY_DOCS.find(d => d.doc_key === idType.value) || null;
+}
+
+async function loadDynamicIdentityDocuments() {
+  try {
+    const docs = await ClubAPI.getIdentityDocuments(false);
+    ACTIVE_IDENTITY_DOCS = Array.isArray(docs) ? docs : [];
+  } catch (_) {
+    ACTIVE_IDENTITY_DOCS = [];
+  }
+  const prev = idType.value;
+  idType.innerHTML = "";
+  const def = document.createElement("option");
+  def.value = "";
+  def.textContent = ACTIVE_IDENTITY_DOCS.length ? "Select document" : "No identity documents configured";
+  idType.appendChild(def);
+  ACTIVE_IDENTITY_DOCS.forEach(d => {
+    const opt = document.createElement("option");
+    opt.value = d.doc_key;
+    opt.textContent = d.label;
+    if (prev && prev === d.doc_key) opt.selected = true;
+    idType.appendChild(opt);
+  });
+}
+
+idType.addEventListener("change", function() {
+  idNumber.value = "";
+  idNumber.setCustomValidity("");
+  const doc = getSelectedIdentityDoc();
+  if (doc) {
+    idNumber.placeholder = doc.placeholder || "Enter document number";
+    idNumber.maxLength = doc.max_length || 30;
+    idHelp.textContent = doc.input_hint || `Enter valid ${doc.label} number.`;
+  } else {
+    idNumber.placeholder = "Select document type first";
+    idNumber.maxLength = 30;
+    idHelp.textContent = "Select an identity document type from the list above.";
+  }
+});
+
+idNumber.addEventListener("input", function() {
+  this.setCustomValidity("");
+});
+
+function validateIdentityDocumentNumber() {
+  const value = idNumber.value.trim().toUpperCase();
+  idNumber.setCustomValidity("");
+  const doc = getSelectedIdentityDoc();
+  if (!doc) {
+    idNumber.setCustomValidity("Please select an identity document type.");
+    return false;
+  }
+  if (!value) {
+    idNumber.setCustomValidity(`Enter your ${doc.label} number.`);
+    return false;
+  }
+  if (doc.validation_pattern) {
+    try {
+      const rx = new RegExp(doc.validation_pattern);
+      if (!rx.test(value)) {
+        idNumber.setCustomValidity(doc.input_hint || `Enter a valid ${doc.label} format.`);
+        return false;
+      }
+    } catch (_) {}
+  }
+  return true;
+}
+
+function validateDocumentFile() {
+  idDocument.setCustomValidity("");
+  const file = idDocument.files[0];
+  if (!file) {
+    idDocument.setCustomValidity("Please upload your identity document (PDF, JPG, JPEG, or PNG).");
+    return false;
+  }
+  const okExt = /\.(pdf|jpe?g|png)$/i.test(file.name || "");
+  if (!okExt) {
+    idDocument.setCustomValidity("Only PDF, JPG, JPEG, and PNG files are accepted.");
+    return false;
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    idDocument.setCustomValidity("Identity document must be no larger than 10 MB.");
+    return false;
+  }
+  return true;
+}
+
+idDocument.addEventListener("change", validateDocumentFile);
+loadDynamicIdentityDocuments();
 
 // Same address sync
 sameAddressCheck.addEventListener("change", function() {
@@ -446,7 +551,9 @@ form.addEventListener("submit", async function(e) {
   statusResult.style.display = "none";
   statusResult.className = "status-box";
 
-  if (!this.checkValidity()) {
+  const docNumOK = validateIdentityDocumentNumber();
+  const docFileOK = validateDocumentFile();
+  if (!this.checkValidity() || !docNumOK || !docFileOK) {
     this.reportValidity();
     return;
   }
@@ -455,8 +562,12 @@ form.addEventListener("submit", async function(e) {
   submitBtn.textContent = "Verifying & Saving Record...";
 
   const formData = new FormData(this);
+  const idNumUpper = idNumber.value.trim().toUpperCase();
+  formData.set("id_type", idType.value);
+  formData.set("id_number", idNumUpper);
+  formData.set("category", "General Member");
 
-  // Payload object for API
+  // Payload object for confirmation display
   const payload = {
     full_name: document.getElementById("fullName").value.trim(),
     father_name: document.getElementById("fatherName").value.trim(),
@@ -465,15 +576,14 @@ form.addEventListener("submit", async function(e) {
     email: document.getElementById("email").value.trim(),
     present_address: document.getElementById("presentAddress").value.trim(),
     permanent_address: document.getElementById("permanentAddress").value.trim() || document.getElementById("presentAddress").value.trim(),
-    original_membership_no: document.getElementById("originalMembershipNo").value.trim(),
     year_of_joining: document.getElementById("yearOfJoining").value,
-    category: document.getElementById("category").value,
+    category: "General Member",
+    id_type: idType.options[idType.selectedIndex] ? idType.options[idType.selectedIndex].text : idType.value,
     blood_group: document.getElementById("bloodGroup").value,
     occupation: document.getElementById("occupation").value.trim(),
-    notes: (document.getElementById("notes").value.trim() + ' ' + (document.getElementById("committeeHistory").value.trim() ? '[Past Roles: ' + document.getElementById("committeeHistory").value.trim() + ']' : '')).trim()
+    notes: document.getElementById("notes").value.trim()
   };
 
-  // Ensure combined notes (including committeeHistory) are sent in FormData
   formData.set("notes", payload.notes);
 
   try {
@@ -495,7 +605,7 @@ form.addEventListener("submit", async function(e) {
       </p>
       <div style="margin-top:14px;padding:12px;background:#081d33;border-radius:10px;border:1px solid rgba(233,201,130,.2);font-size:12px">
         <strong style="color:var(--gold)">What happens next?</strong><br>
-        Your historical details have been securely recorded in the official database.
+        Your existing member details have been securely recorded in the official database.
         An authorized administrator will review and verify your record against club archives.
         Upon committee approval, your record will automatically appear in the active member directory.
       </div>

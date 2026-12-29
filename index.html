@@ -449,7 +449,6 @@ footer p, footer a { color: var(--muted); font-size: 12px; }
       <a href="durga-puja.html">Durga Puja</a>
       <a href="#activities">Activities</a>
       <a href="events.html">Events</a>
-      <a href="blood-donation.html">Blood Donation</a>
       <a href="notices.html">Notices</a>
       <a href="gallery.html">Gallery</a>
       <a href="#committee">Committee</a>
@@ -678,8 +677,11 @@ footer p, footer a { color: var(--muted); font-size: 12px; }
         <article class="card">
           <div class="symbol">🩸</div>
           <h3>Mega Blood Donation Camp</h3>
-          <p>Annual voluntary blood donation drive with Unakoti District Hospital.</p>
-          <a href="blood-donation.html">Camp Details ↗</a>
+          <p>View official camp dates and announcements on the Notice Board, and browse camp photographs in the Photo Gallery.</p>
+          <div style="display:flex;gap:14px;flex-wrap:wrap">
+            <a href="notices.html">Camp Notices ↗</a>
+            <a href="gallery.html">View Photos ↗</a>
+          </div>
         </article>
         <article class="card">
           <div class="symbol">🏏</div>
@@ -1212,12 +1214,23 @@ if (window.ClubAPI) {
     }).catch(() => {});
   }
 
-  // Live dynamic membership fee summary sync
+  // Live dynamic one-time admission fee summary sync (Student & Normal categories only)
   if (window.ClubAPI && ClubAPI.getMembershipPlans) {
     ClubAPI.getMembershipPlans(false).then(plans => {
       const el = document.getElementById("membershipFeeSummary");
       if (!el || !Array.isArray(plans) || !plans.length) return;
-      el.textContent = "Active plans: " + plans.map(p => `${p.name} (${Number(p.price) === 0 ? 'FREE' : '₹' + Number(p.price).toLocaleString('en-IN')})`).join(" · ");
+      const stu = plans.find(p => p.is_student_plan);
+      const norm = plans.find(p => !p.is_student_plan);
+      const parts = [];
+      if (stu) {
+        const f = Number(stu.admission_fee || 0) > 0 ? Number(stu.admission_fee) : Number(stu.price || 0);
+        parts.push(`Student: ${f === 0 ? 'FREE (₹0)' : '₹' + f.toLocaleString('en-IN')}`);
+      }
+      if (norm) {
+        const f = Number(norm.admission_fee || 0) > 0 ? Number(norm.admission_fee) : Number(norm.price || 0);
+        parts.push(`Normal: ${f === 0 ? 'FREE (₹0)' : '₹' + f.toLocaleString('en-IN')}`);
+      }
+      if (parts.length) el.textContent = "One-Time Admission Fee — " + parts.join(" · ");
     }).catch(() => {});
   }
 
