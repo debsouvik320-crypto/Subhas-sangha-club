@@ -475,47 +475,58 @@ async function isSuperAdminSetupCompleted() {
 
 const SETUP_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
-async function getOrCreateBootstrapTokenHash() {
-  if (process.env.SUPER_ADMIN_SETUP_TOKEN && String(process.env.SUPER_ADMIN_SETUP_TOKEN).trim()) {
-    return crypto.createHash('sha256').update(String(process.env.SUPER_ADMIN_SETUP_TOKEN).trim()).digest('hex');
-  }
-  const existing = await dbAsync.prepare("SELECT value FROM website_settings WHERE key = 'setup_token_hash'").get();
-  const expRow = await dbAsync.prepare("SELECT value FROM website_settings WHERE key = 'setup_token_expires_at'").get();
-  const isExpired = expRow && expRow.value && new Date(expRow.value).getTime() < Date.now();
-  if (existing && existing.value && !isExpired) return existing.value;
-
-  const rawToken = 'SS-SETUP-' + crypto.randomBytes(16).toString('hex').toUpperCase();
-  const hash = crypto.createHash('sha256').update(rawToken).digest('hex');
-  const expiresAt = new Date(Date.now() + SETUP_TOKEN_TTL_MS).toISOString();
-  await dbAsync.prepare(`
-    INSERT INTO website_settings (key, value, updated_at)
-    VALUES ('setup_token_hash', ?, datetime('now', 'localtime'))
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-  `).run(hash);
-  await dbAsync.prepare(`
-    INSERT INTO website_settings (key, value, updated_at)
-    VALUES ('setup_token_expires_at', ?, datetime('now', 'localtime'))
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-  `).run(expiresAt);
-  return hash;
+function getConfiguredEnvSetupToken() {
+  const raw = String(process.env.SUPER_ADMIN_SETUP_TOKEN || '').replace(/^\uFEFF/, '').trim();
+  return raw.replace(/^(['"])(.*)\1$/, '$2').trim();
 }
 
-// Bootstrap token hash check runs inside startServer() after initDatabase()
+async function getActiveDbSetupToken() {
+  const existing = await dbAsync.prepare("SELECT value FROM website_settings WHERE key = 'setup_token_hash'").get();
+  const expRow = await dbAsync.prepare("SELECT value FROM website_settings WHERE key = 'setup_token_expires_at'").get();
+  const hash = existing && existing.value ? String(existing.value).trim() : '';
+  const expiresAt = expRow && expRow.value ? String(expRow.value).trim() : null;
+  const expired = !!(expiresAt && new Date(expiresAt).getTime() < Date.now());
+  return { hash, expiresAt, expired };
+}
 
 // Public status check (never exposes tokens or hashes)
 app.get('/api/auth/setup-status', async (req, res) => {
-  const expRow = await dbAsync.prepare("SELECT value FROM website_settings WHERE key = 'setup_token_expires_at'").get();
-  res.json({
-    initialized: await isSuperAdminSetupCompleted(),
-    requires_token: true,
-    expires_at: !await isSuperAdminSetupCompleted() && expRow ? expRow.value : null
-  });
+  try {
+    const initialized = await isSuperAdminSetupCompleted();
+    if (initialized) {
+      return res.json({
+        initialized: true,
+        requires_token: false,
+        token_configured: false,
+        expires_at: null
+      });
+    }
+    const envToken = getConfiguredEnvSetupToken();
+    if (envToken) {
+      return res.json({
+        initialized: false,
+        requires_token: true,
+        token_configured: true,
+        expires_at: null
+      });
+    }
+    const dbTok = await getActiveDbSetupToken();
+    res.json({
+      initialized: false,
+      requires_token: true,
+      token_configured: Boolean(dbTok.hash && !dbTok.expired),
+      expires_at: dbTok.hash ? dbTok.expiresAt : null
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Unable to check initialization status.' });
+  }
 });
 
 // One-Time First Super Admin Initialization Endpoint (PERMANENTLY DISABLED after first success)
 app.post('/api/auth/setup-first-super-admin', authRateLimit, async (req, res) => {
   try {
     if (await isSuperAdminSetupCompleted()) {
+      console.warn('[Setup] Rejected: First Super Admin initialization already completed.');
       return res.status(403).json({
         code: 'SETUP_ALREADY_COMPLETED',
         error: 'First Super Admin initialization has already been completed and is permanently disabled.'
@@ -536,24 +547,36 @@ app.post('/api/auth/setup-first-super-admin', authRateLimit, async (req, res) =>
       return res.status(400).json({ error: 'Passwords do not match.' });
     }
 
-    // Check short expiration period before verifying token
-    if (!process.env.SUPER_ADMIN_SETUP_TOKEN) {
-      const expRow = await dbAsync.prepare("SELECT value FROM website_settings WHERE key = 'setup_token_expires_at'").get();
-      if (!expRow || !expRow.value || new Date(expRow.value).getTime() < Date.now()) {
-        await dbAsync.prepare("DELETE FROM website_settings WHERE key IN ('setup_token_hash', 'setup_token_expires_at')").run();
+    const envToken = getConfiguredEnvSetupToken();
+    let expectedHashHex = '';
+    if (envToken) {
+      expectedHashHex = crypto.createHash('sha256').update(envToken).digest('hex');
+    } else {
+      const dbTok = await getActiveDbSetupToken();
+      if (!dbTok.hash) {
+        console.warn('[Setup] Rejected: no SUPER_ADMIN_SETUP_TOKEN or active setup_token_hash configured.');
         return res.status(403).json({
-          code: 'SETUP_TOKEN_EXPIRED',
-          error: 'This one-time setup token has expired. Generate a fresh setup token on the trusted backend.'
+          code: 'SETUP_TOKEN_NOT_CONFIGURED',
+          error: 'No active setup token is configured on the backend. Set SUPER_ADMIN_SETUP_TOKEN in your hosting environment variables (or migrate your initialized database).'
         });
       }
+      if (!dbTok.expiresAt || dbTok.expired) {
+        await dbAsync.prepare("DELETE FROM website_settings WHERE key IN ('setup_token_hash', 'setup_token_expires_at')").run();
+        console.warn('[Setup] Rejected: stored database setup token expired.');
+        return res.status(403).json({
+          code: 'SETUP_TOKEN_EXPIRED',
+          error: 'This one-time setup token has expired. Set SUPER_ADMIN_SETUP_TOKEN in your hosting environment variables or generate a fresh token on the trusted backend.'
+        });
+      }
+      expectedHashHex = dbTok.hash;
     }
 
     // Verify setup token using timing-safe SHA-256 comparison
-    const expectedHashHex = await getOrCreateBootstrapTokenHash();
     const givenHashHex = crypto.createHash('sha256').update(String(setup_token).trim()).digest('hex');
     const a = Buffer.from(expectedHashHex, 'hex');
     const b = Buffer.from(givenHashHex, 'hex');
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      console.warn(`[Setup] Rejected: setup token mismatch (${envToken ? 'env' : 'db'} source).`);
       return res.status(403).json({
         code: 'INVALID_SETUP_TOKEN',
         error: 'Invalid one-time setup token. Request a valid token from the project owner or trusted backend.'
@@ -5216,7 +5239,13 @@ function startServer() {
     try {
       await initDatabase();
       if (!(await isSuperAdminSetupCompleted())) {
-        await getOrCreateBootstrapTokenHash();
+        const envToken = getConfiguredEnvSetupToken();
+        if (!envToken) {
+          const dbTok = await getActiveDbSetupToken();
+          if (!dbTok.hash || dbTok.expired) {
+            console.warn('[Setup] First Super Admin is not initialized and SUPER_ADMIN_SETUP_TOKEN is not set. Either migrate your existing initialized database or configure SUPER_ADMIN_SETUP_TOKEN in your host environment variables (remove it after setup completes).');
+          }
+        }
       }
       dbReady = true;
       dbInitError = null;
