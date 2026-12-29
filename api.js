@@ -21,9 +21,13 @@
       if (typeof window.CLUB_API_BASE === 'string' && window.CLUB_API_BASE.trim()) {
         candidate = window.CLUB_API_BASE.trim();
       } else if (typeof document !== 'undefined') {
-        const meta = document.querySelector('meta[name="club-api-base"]');
-        if (meta && meta.content && meta.content.trim()) {
-          candidate = meta.content.trim();
+        const host = (window.location && window.location.hostname || '').toLowerCase();
+        const isLocalDev = !host || host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+        if (!isLocalDev) {
+          const meta = document.querySelector('meta[name="club-api-base"]');
+          if (meta && meta.content && meta.content.trim()) {
+            candidate = meta.content.trim();
+          }
         }
       }
       if (candidate) {
