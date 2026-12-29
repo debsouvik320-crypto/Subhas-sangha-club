@@ -9,7 +9,22 @@ const MediaStorage = require('./storage.js');
 const RBAC = require('./permissions.js');
 
 const app = express();
-const PORT = process.env.PORT || 8080;
+const PORT = Number(process.env.PORT) || 8080;
+const HOST = process.env.HOST || '0.0.0.0';
+
+// Track async DB initialization so the HTTP port binds immediately on Render
+let dbReady = false;
+let dbInitError = null;
+let dbInitPromise = null;
+
+function sanitizeStartupError(err) {
+  const raw = err && err.message ? String(err.message) : String(err || 'Unknown startup error');
+  return raw
+    .replace(/cloudinary:\/\/[^\s"'`]+/gi, 'cloudinary://[REDACTED]')
+    .replace(/libsql:\/\/[^\s"'`]+/gi, 'libsql://[REDACTED]')
+    .replace(/https?:\/\/[^@\s"'`]+@[^\s"'`]+/gi, 'https://[REDACTED]')
+    .replace(/Bearer\s+[^\s"'`]+/gi, 'Bearer [REDACTED]');
+}
 
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
@@ -47,6 +62,22 @@ app.use(cors({
 }));
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
+
+// Ensure /api routes wait for DB initialization (skip /api/health so Render probes respond immediately)
+app.use('/api', async (req, res, next) => {
+  if (req.path === '/health') return next();
+  if (!dbReady && dbInitPromise) {
+    try { await dbInitPromise; } catch (_) {}
+  }
+  if (!dbReady) {
+    return res.status(503).json({
+      error: dbInitError
+        ? 'Database service is unavailable. Please check server configuration.'
+        : 'Server is still starting up. Please retry in a moment.'
+    });
+  }
+  next();
+});
 
 // Simple sliding-window rate limiter (zero external deps)
 const rateBuckets = new Map();
@@ -5088,17 +5119,47 @@ app.post('/api/member-portal/lookup', authRateLimit, async (req, res) => {
 });
 
 app.get('/api/health', async (req, res) => {
+  if (!dbReady) {
+    if (dbInitError) {
+      return res.status(503).json({
+        status: 'error',
+        service: 'Subhas Sangha Club Portal',
+        database_mode: storageMode,
+        database_ready: false,
+        media_mode: MediaStorage.isCloudinaryEnabled ? 'cloudinary' : 'local',
+        error: sanitizeStartupError(dbInitError),
+        timestamp: new Date().toISOString()
+      });
+    }
+    return res.status(200).json({
+      status: 'starting',
+      service: 'Subhas Sangha Club Portal',
+      database_mode: storageMode,
+      database_ready: false,
+      media_mode: MediaStorage.isCloudinaryEnabled ? 'cloudinary' : 'local',
+      timestamp: new Date().toISOString()
+    });
+  }
   try {
     await dbAsync.get('SELECT 1 AS ok');
     res.json({
       status: 'ok',
       service: 'Subhas Sangha Club Portal',
       database_mode: storageMode,
+      database_ready: true,
       media_mode: MediaStorage.isCloudinaryEnabled ? 'cloudinary' : 'local',
       timestamp: new Date().toISOString()
     });
   } catch (err) {
-    res.status(500).json({ status: 'error', error: 'Database unavailable' });
+    res.status(503).json({
+      status: 'error',
+      service: 'Subhas Sangha Club Portal',
+      database_mode: storageMode,
+      database_ready: false,
+      media_mode: MediaStorage.isCloudinaryEnabled ? 'cloudinary' : 'local',
+      error: 'Database unavailable',
+      timestamp: new Date().toISOString()
+    });
   }
 });
 
@@ -5147,15 +5208,29 @@ app.use((err, req, res, next) => {
   res.status(status).json({ error: err.message || 'An unexpected error occurred.' });
 });
 
-// Start server after initializing database schema & migrations (supports both local SQLite & Turso)
+// Bind HTTP port immediately on 0.0.0.0:$PORT so Render detects an open port,
+// then initialize database schema & migrations asynchronously (supports local SQLite & Turso)
 let server = null;
-async function startServer() {
-  await initDatabase();
-  if (!(await isSuperAdminSetupCompleted())) {
-    await getOrCreateBootstrapTokenHash();
-  }
-  server = app.listen(PORT, () => {
-    console.log(`Subhas Sangha Club Server running at http://localhost:${PORT}`);
+function startServer() {
+  dbInitPromise = (async () => {
+    try {
+      await initDatabase();
+      if (!(await isSuperAdminSetupCompleted())) {
+        await getOrCreateBootstrapTokenHash();
+      }
+      dbReady = true;
+      dbInitError = null;
+      console.log(`Database ready (${storageMode.toUpperCase()}) | Media Mode: ${MediaStorage.isCloudinaryEnabled ? 'CLOUDINARY' : 'LOCAL UPLOADS'}`);
+    } catch (err) {
+      dbReady = false;
+      dbInitError = err;
+      console.error('Database initialization failed:', sanitizeStartupError(err));
+      console.error(`Server remains bound on http://${HOST}:${PORT} and will report 503 on /api/health until configuration is fixed.`);
+    }
+  })();
+
+  server = app.listen(PORT, HOST, () => {
+    console.log(`Subhas Sangha Club Server running on http://${HOST}:${PORT}`);
     console.log(`Database Mode: ${storageMode.toUpperCase()} | Media Mode: ${MediaStorage.isCloudinaryEnabled ? 'CLOUDINARY' : 'LOCAL UPLOADS'}`);
     console.log(`Admin Portal: http://localhost:${PORT}/admin.html`);
     console.log(`Public Site: http://localhost:${PORT}/index.html`);
@@ -5169,11 +5244,10 @@ async function startServer() {
     }
     process.exit(1);
   });
+
+  return dbInitPromise;
 }
 
-startServer().catch((err) => {
-  console.error('Failed to initialize server:', err);
-  process.exit(1);
-});
+startServer();
 
 module.exports = { app, startServer };

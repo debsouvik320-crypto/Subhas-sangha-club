@@ -18,13 +18,24 @@ const crypto = require('crypto');
 const multer = require('multer');
 
 const CLOUDINARY_FOLDER = (process.env.CLOUDINARY_FOLDER || 'subhas-sangha').trim();
-const isCloudinaryEnabled = !!(process.env.CLOUDINARY_URL && process.env.CLOUDINARY_URL.trim());
-
+const rawCloudinaryUrl = (process.env.CLOUDINARY_URL || '').trim();
+let isCloudinaryEnabled = false;
 let cloudinary = null;
-if (isCloudinaryEnabled) {
-  cloudinary = require('cloudinary').v2;
-  // Reads process.env.CLOUDINARY_URL automatically
-  cloudinary.config({ secure: true });
+
+if (rawCloudinaryUrl) {
+  if (!/^cloudinary:\/\/[^:]+:[^@]+@[^/]+/i.test(rawCloudinaryUrl)) {
+    console.error('[MediaStorage] Invalid CLOUDINARY_URL format. Falling back to local uploads mode.');
+  } else {
+    try {
+      cloudinary = require('cloudinary').v2;
+      cloudinary.config({ secure: true });
+      isCloudinaryEnabled = true;
+    } catch (err) {
+      console.error('[MediaStorage] Failed to initialize Cloudinary:', err.message);
+      cloudinary = null;
+      isCloudinaryEnabled = false;
+    }
+  }
 }
 
 const DEFAULT_ALLOWED_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf', '.mp4', '.webm', '.mov']);

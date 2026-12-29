@@ -102,11 +102,55 @@ let dbAsync = null;
 let initPromise = null;
 
 if (isTursoEnabled) {
-  const { createClient } = require('@libsql/client');
-  libsqlClient = createClient({
-    url: tursoUrl,
-    authToken: tursoAuthToken || undefined
-  });
+  if (!/^(libsql|https?|file):\/\//i.test(tursoUrl) && !tursoUrl.startsWith('file:')) {
+    const cfgErr = new Error('Invalid TURSO_DATABASE_URL protocol. Expected libsql://, https://, http://, or file:.');
+    console.error('[DB]', cfgErr.message);
+    dbAsync = {
+      mode: 'turso',
+      get: async () => { throw cfgErr; },
+      all: async () => { throw cfgErr; },
+      run: async () => { throw cfgErr; },
+      exec: async () => { throw cfgErr; },
+      prepare: () => ({
+        get: async () => { throw cfgErr; },
+        all: async () => { throw cfgErr; },
+        run: async () => { throw cfgErr; }
+      }),
+      transaction: async () => { throw cfgErr; }
+    };
+    initPromise = Promise.reject(cfgErr);
+    initPromise.catch(() => {});
+  } else {
+    try {
+      const { createClient } = require('@libsql/client');
+      libsqlClient = createClient({
+        url: tursoUrl,
+        authToken: tursoAuthToken || undefined
+      });
+    } catch (initErr) {
+      const safeMsg = String(initErr && initErr.message ? initErr.message : initErr)
+        .replace(/libsql:\/\/[^\s"'`]+/gi, 'libsql://[REDACTED]')
+        .replace(/https?:\/\/[^@\s"'`]+@[^\s"'`]+/gi, 'https://[REDACTED]');
+      const cfgErr = new Error(`Failed to initialize Turso client: ${safeMsg}`);
+      console.error('[DB]', cfgErr.message);
+      libsqlClient = null;
+      dbAsync = {
+        mode: 'turso',
+        get: async () => { throw cfgErr; },
+        all: async () => { throw cfgErr; },
+        run: async () => { throw cfgErr; },
+        exec: async () => { throw cfgErr; },
+        prepare: () => ({
+          get: async () => { throw cfgErr; },
+          all: async () => { throw cfgErr; },
+          run: async () => { throw cfgErr; }
+        }),
+        transaction: async () => { throw cfgErr; }
+      };
+      initPromise = Promise.reject(cfgErr);
+      initPromise.catch(() => {});
+    }
+  }
 
   function wrapExecutor(execObj) {
     return {
@@ -140,28 +184,30 @@ if (isTursoEnabled) {
     };
   }
 
-  const base = wrapExecutor(libsqlClient);
-  dbAsync = {
-    ...base,
-    prepare: (sql) => ({
-      get: (...args) => base.get(sql, ...args),
-      all: (...args) => base.all(sql, ...args),
-      run: (...args) => base.run(sql, ...args)
-    }),
-    transaction: async (fn) => {
-      const tx = await libsqlClient.transaction('write');
-      try {
-        const res = await fn(wrapExecutor(tx));
-        await tx.commit();
-        return res;
-      } catch (err) {
-        try { await tx.rollback(); } catch (_) {}
-        throw err;
-      } finally {
-        try { tx.close(); } catch (_) {}
+  if (libsqlClient) {
+    const base = wrapExecutor(libsqlClient);
+    dbAsync = {
+      ...base,
+      prepare: (sql) => ({
+        get: (...args) => base.get(sql, ...args),
+        all: (...args) => base.all(sql, ...args),
+        run: (...args) => base.run(sql, ...args)
+      }),
+      transaction: async (fn) => {
+        const tx = await libsqlClient.transaction('write');
+        try {
+          const res = await fn(wrapExecutor(tx));
+          await tx.commit();
+          return res;
+        } catch (err) {
+          try { await tx.rollback(); } catch (_) {}
+          throw err;
+        } finally {
+          try { tx.close(); } catch (_) {}
+        }
       }
-    }
-  };
+    };
+  }
 } else {
   const { DatabaseSync } = require('node:sqlite');
   const dbPath = path.join(dataDir, 'subhas_sangha.db');
