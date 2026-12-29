@@ -18,20 +18,32 @@ const crypto = require('crypto');
 const multer = require('multer');
 
 const CLOUDINARY_FOLDER = (process.env.CLOUDINARY_FOLDER || 'subhas-sangha').trim();
-const rawCloudinaryUrl = (process.env.CLOUDINARY_URL || '').trim();
+const rawCloudinaryUrl = String(process.env.CLOUDINARY_URL || '').replace(/^\uFEFF/, '').trim();
+const cleanedCloudinaryUrl = rawCloudinaryUrl
+  .replace(/^CLOUDINARY_URL\s*=\s*/i, '')
+  .replace(/^(['"])(.*)\1$/, '$2')
+  .trim();
 let isCloudinaryEnabled = false;
 let cloudinary = null;
 
-if (rawCloudinaryUrl) {
-  if (!/^cloudinary:\/\/[^:]+:[^@]+@[^/]+/i.test(rawCloudinaryUrl)) {
-    console.error('[MediaStorage] Invalid CLOUDINARY_URL format. Falling back to local uploads mode.');
+if (cleanedCloudinaryUrl) {
+  if (!/^cloudinary:\/\/[^:]+:[^@]+@[^/\s]+/i.test(cleanedCloudinaryUrl)) {
+    console.error('[MediaStorage] Invalid CLOUDINARY_URL format (expected cloudinary://<api_key>:<api_secret>@<cloud_name>). Falling back to local uploads mode.');
   } else {
     try {
+      // Ensure the Cloudinary SDK reads the trimmed/normalized value (it reads process.env.CLOUDINARY_URL directly)
+      process.env.CLOUDINARY_URL = cleanedCloudinaryUrl;
       cloudinary = require('cloudinary').v2;
-      cloudinary.config({ secure: true });
+      cloudinary.config(true);
+      const parsedCfg = cloudinary.config({ secure: true });
+      if (!parsedCfg || !parsedCfg.cloud_name || !parsedCfg.api_key || !parsedCfg.api_secret) {
+        throw new Error('Parsed Cloudinary configuration is incomplete.');
+      }
       isCloudinaryEnabled = true;
     } catch (err) {
-      console.error('[MediaStorage] Failed to initialize Cloudinary:', err.message);
+      const safeErr = String(err && err.message ? err.message : 'Initialization error')
+        .replace(/cloudinary:\/\/[^\s"'`]+/gi, 'cloudinary://[REDACTED]');
+      console.error('[MediaStorage] Failed to initialize Cloudinary:', safeErr);
       cloudinary = null;
       isCloudinaryEnabled = false;
     }
