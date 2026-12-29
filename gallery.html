@@ -424,8 +424,13 @@ async function loadGallery() {
       await openPublicAlbum(requestedAlbumId, false);
     }
   } catch (err) {
-    if (albumsContainer) albumsContainer.innerHTML = `<p style="color:var(--muted);text-align:center;grid-column:1/-1">Error loading albums: ${escapeHtml(err.message)}</p>`;
-    container.innerHTML = `<p style="color:var(--muted);text-align:center;grid-column:1/-1">Error loading gallery: ${escapeHtml(err.message)}</p>`;
+    const safeMsg = escapeHtml(err && err.message ? err.message : 'Unable to load albums right now.');
+    const retryHtml = `<div style="grid-column:1/-1;text-align:center;padding:28px;border:1px dashed var(--border);border-radius:14px;color:var(--muted)">
+      <p style="margin-bottom:12px;color:#ffd0d0">Unable to load photo albums: ${safeMsg}</p>
+      <button type="button" class="filter-tab" onclick="loadGallery()" style="border-color:var(--gold);color:var(--gold)">↻ Retry</button>
+    </div>`;
+    if (albumsContainer) albumsContainer.innerHTML = retryHtml;
+    container.innerHTML = `<p style="color:var(--muted);text-align:center;grid-column:1/-1;padding:20px">${safeMsg}</p>`;
   }
 
   try {
@@ -456,8 +461,9 @@ function renderAlbums() {
 
   filtered.forEach(a => {
     const count = Number(a.photo_count || 0);
-    const coverHtml = a.cover_photo
-      ? `<img src="${escapeHtml(a.cover_photo)}" class="album-cover-img" alt="${escapeHtml(a.title)}" loading="lazy" onerror="this.src='assets/gallery/durga_puja.jpg'">`
+    const coverUrl = a.cover_photo ? ClubAPI.resolveAssetUrl(a.cover_photo) : '';
+    const coverHtml = coverUrl
+      ? `<img src="${escapeHtml(coverUrl)}" class="album-cover-img" alt="${escapeHtml(a.title)}" loading="lazy" onerror="this.src='assets/gallery/durga_puja.jpg'">`
       : `<div style="text-align:center;color:#7f92a7"><div style="font-size:36px;margin-bottom:4px">📁</div><small>No cover photo yet</small></div>`;
 
     const card = document.createElement("article");
@@ -520,7 +526,7 @@ async function openPublicAlbum(albumId, pushUrl = true) {
         const tile = document.createElement("div");
         tile.className = "album-photo-item";
         tile.tabIndex = 0;
-        tile.innerHTML = `<img src="${escapeHtml(p.photo_url)}" alt="${escapeHtml(album.title)} — photo ${idx + 1}" loading="lazy" onerror="this.src='assets/gallery/durga_puja.jpg'">`;
+        tile.innerHTML = `<img src="${escapeHtml(ClubAPI.resolveAssetUrl(p.photo_url))}" alt="${escapeHtml(album.title)} — photo ${idx + 1}" loading="lazy" onerror="this.src='assets/gallery/durga_puja.jpg'">`;
         const openAt = () => openLightboxWithItems(photos.map(ph => ({
           ...ph,
           _albumTitle: album.title,
@@ -584,7 +590,7 @@ function renderGallery() {
     card.tabIndex = 0;
     card.innerHTML = `
       <div class="photo-thumb-wrap">
-        <img src="${escapeHtml(p.photo_url || 'assets/gallery/durga_puja.jpg')}" class="photo-thumb" alt="${escapeHtml(p.title || 'Club Photo')}" loading="lazy" onerror="this.src='assets/gallery/durga_puja.jpg'">
+        <img src="${escapeHtml(ClubAPI.resolveAssetUrl(p.photo_url) || 'assets/gallery/durga_puja.jpg')}" class="photo-thumb" alt="${escapeHtml(p.title || 'Club Photo')}" loading="lazy" onerror="this.src='assets/gallery/durga_puja.jpg'">
       </div>
       <div class="photo-info">
         <span class="photo-category">${escapeHtml(p.category)}${p.album_title ? ` · ${escapeHtml(p.album_title)}` : ''}</span>
@@ -615,7 +621,7 @@ function renderVideos() {
     const embedUrl = getVideoEmbedUrl(v.video_url);
     const mediaHtml = embedUrl
       ? `<iframe src="${escapeHtml(embedUrl)}" title="${escapeHtml(v.title || 'Club Video')}" style="width:100%;height:210px;border:0;background:#04101f" allowfullscreen loading="lazy"></iframe>`
-      : `<video src="${escapeHtml(v.video_url)}" poster="${escapeHtml(v.thumbnail_url || '')}" controls preload="metadata" style="width:100%;height:210px;background:#04101f;object-fit:cover"></video>`;
+      : `<video src="${escapeHtml(ClubAPI.resolveAssetUrl(v.video_url))}" poster="${escapeHtml(ClubAPI.resolveAssetUrl(v.thumbnail_url || ''))}" controls preload="metadata" style="width:100%;height:210px;background:#04101f;object-fit:cover"></video>`;
     card.innerHTML = `
       <div class="photo-thumb-wrap">${mediaHtml}</div>
       <div class="photo-info">
@@ -689,7 +695,7 @@ function openLightboxWithItems(list, idx) {
   const safeIdx = ((idx % lightboxItems.length) + lightboxItems.length) % lightboxItems.length;
   const photo = lightboxItems[safeIdx];
   currentLightboxIdx = safeIdx;
-  lightboxImg.src = photo.photo_url || 'assets/gallery/durga_puja.jpg';
+  lightboxImg.src = ClubAPI.resolveAssetUrl(photo.photo_url) || 'assets/gallery/durga_puja.jpg';
   lightboxImg.alt = photo._albumTitle || photo.title || 'Subhas Sangha Photograph';
   lightboxCategory.textContent = photo._albumCategory || photo.category || '';
   lightboxTitle.textContent = photo._albumTitle || photo.title || 'Subhas Sangha Photograph';

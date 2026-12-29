@@ -3415,6 +3415,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 let currentAuthState = 'INITIALIZING'; // 'INITIALIZING' | 'AUTHENTICATED' | 'UNAUTHENTICATED'
 let dashboardDataLoaded = false;
 let fbAuthListenerAttached = false;
+let isExplicitLoginInProgress = false;
 
 function setAuthState(newState, user = null) {
   if (currentAuthState === newState && (newState !== 'AUTHENTICATED' || (currentUser && user && currentUser.id === user.id))) {
@@ -3488,6 +3489,10 @@ async function checkAuth() {
         if (typeof window.initFirebaseAuth === 'function') window.initFirebaseAuth();
 
         firebase.auth().onAuthStateChanged(async (fbUser) => {
+          // Avoid racing with an active manual Sign In submit (prevents duplicate logins on mobile Chrome!)
+          if (isExplicitLoginInProgress) {
+            return;
+          }
           if (fbUser && fbUser.email) {
             // Always reload fresh status from Firebase servers (prevents stale cached emailVerified=false!)
             try { await fbUser.reload(); } catch (_) {}
@@ -3509,6 +3514,9 @@ async function checkAuth() {
 
             // Force-refresh ID token so Firebase email_verified claim is fresh
             try {
+              if (window.ClubAPI && ClubAPI.IS_STATIC_HOST_NO_BACKEND) {
+                throw new Error('The live backend API server is not connected to this static site yet. Admin login requires the deployed Express backend.');
+              }
               const idToken = await freshUser.getIdToken(true);
               const rememberMe = !!(document.getElementById("rememberMeCheck") && document.getElementById("rememberMeCheck").checked);
               const fbRes = await ClubAPI.firebaseLogin(freshUser.email, freshUser.uid, idToken, true, rememberMe);
@@ -3519,7 +3527,10 @@ async function checkAuth() {
               }
             } catch (e) {
               console.warn("Firebase session not authorized on server:", e.message);
-              try { await firebase.auth().signOut(); } catch (_) {}
+              // Sign out only on explicit authorization rejections (keep session on temporary network/backend outage)
+              if (e && (e.code === 'NOT_AUTHORIZED' || e.code === 'PENDING_APPROVAL' || e.code === 'ACCOUNT_DISABLED' || e.status === 403)) {
+                try { await firebase.auth().signOut(); } catch (_) {}
+              }
               ClubAPI.clearSession();
               setAuthState('UNAUTHENTICATED');
               showLoginError(e.message || 'Your account is not approved for administrator access.');
@@ -3889,7 +3900,7 @@ function renderDonationsTable(list) {
     const stLabel = (d.status === 'Pending Verification' ? 'Pending' : d.status);
     const badgeCls = isVerified ? 'badge-verified' : (isRejected ? 'badge-expelled' : 'badge-pending');
     const proofHtml = d.payment_proof_url
-      ? `<br><a href="${escapeHtml(d.payment_proof_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);font-size:11px;text-decoration:underline">View Proof</a>`
+      ? `<br><a href="${escapeHtml(ClubAPI.resolveAssetUrl(d.payment_proof_url))}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);font-size:11px;text-decoration:underline">View Proof</a>`
       : '';
     tr.innerHTML = `
       <td><strong style="color:var(--gold);font-family:monospace">${escapeHtml(d.receipt_no)}</strong></td>
@@ -4441,8 +4452,9 @@ function renderAlbumsGrid() {
   filtered.forEach(a => {
     const count = Number(a.photo_count || 0);
     const badgeCls = a.status === 'Published' ? 'badge-active' : (a.status === 'Draft' ? 'badge-pending' : 'badge-historical');
-    const coverHtml = a.cover_photo
-      ? `<img src="${escapeHtml(a.cover_photo)}" alt="${escapeHtml(a.title)}" loading="lazy" onerror="this.style.display='none'">`
+    const coverUrl = a.cover_photo ? ClubAPI.resolveAssetUrl(a.cover_photo) : '';
+    const coverHtml = coverUrl
+      ? `<img src="${escapeHtml(coverUrl)}" alt="${escapeHtml(a.title)}" loading="lazy" onerror="this.style.display='none'">`
       : `<div class="album-cover-empty"><div style="font-size:32px;margin-bottom:4px">📁</div>No cover photo yet</div>`;
 
     const card = document.createElement('div');
@@ -4546,7 +4558,7 @@ function renderAlbumDetail() {
     const tile = document.createElement('div');
     tile.className = 'album-photo-tile';
     tile.innerHTML = `
-      <img src="${escapeHtml(p.photo_url)}" alt="${escapeHtml(p.title || a.title)}" loading="lazy" onerror="this.src='assets/gallery/durga_puja.jpg'">
+      <img src="${escapeHtml(ClubAPI.resolveAssetUrl(p.photo_url))}" alt="${escapeHtml(p.title || a.title)}" loading="lazy" onerror="this.src='assets/gallery/durga_puja.jpg'">
       ${isCover ? `<span class="tile-cover-tag">★ Cover</span>` : ''}
       ${p.status !== 'Published' ? `<span class="tile-cover-tag" style="left:auto;right:6px;background:#f39c12">${escapeHtml(p.status)}</span>` : ''}
       <div class="tile-actions">
@@ -4673,7 +4685,7 @@ function renderGalleryTable() {
       : `<span style="color:var(--muted);font-size:11.5px">Standalone</span>`;
     const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td><img src="${escapeHtml(p.photo_url)}" alt="${escapeHtml(p.title || 'Gallery photo')}" loading="lazy" style="width:50px;height:40px;object-fit:cover;border-radius:4px" onerror="this.src='assets/gallery/durga_puja.jpg'"></td>
+      <td><img src="${escapeHtml(ClubAPI.resolveAssetUrl(p.photo_url))}" alt="${escapeHtml(p.title || 'Gallery photo')}" loading="lazy" style="width:50px;height:40px;object-fit:cover;border-radius:4px" onerror="this.src='assets/gallery/durga_puja.jpg'"></td>
       <td><strong>${escapeHtml(p.title || 'Untitled')}</strong></td>
       <td>${albumCell}</td>
       <td><span class="badge badge-active">${escapeHtml(p.category)}</span></td>
@@ -6047,8 +6059,14 @@ function setupNavigation() {
       return;
     }
 
+    if (window.ClubAPI && ClubAPI.IS_STATIC_HOST_NO_BACKEND) {
+      showLoginError("The live backend API server is not connected to this static site yet. Deploy the Express backend and configure the production API URL to sign in.");
+      return;
+    }
+
     loginFeedback.style.display = "none";
     setLoginLoading(true, "Verifying credentials...");
+    isExplicitLoginInProgress = true;
 
     const isFirebaseConfigured = typeof firebase !== 'undefined' &&
       typeof window.isFirebaseConfigured === 'function' &&
@@ -6056,81 +6074,87 @@ function setupNavigation() {
 
     let fbAuthErrorCode = null;
 
-    if (isFirebaseConfigured) {
-      try {
-        if (typeof window.initFirebaseAuth === 'function') window.initFirebaseAuth();
-        // Set Firebase persistence based on Remember Me checkbox
-        const persistence = rememberMe
-          ? firebase.auth.Auth.Persistence.LOCAL
-          : firebase.auth.Auth.Persistence.SESSION;
-        try { await firebase.auth().setPersistence(persistence); } catch (_) {}
+    try {
+      if (isFirebaseConfigured) {
+        try {
+          if (typeof window.initFirebaseAuth === 'function') window.initFirebaseAuth();
+          // Set Firebase persistence based on Remember Me checkbox
+          const persistence = rememberMe
+            ? firebase.auth.Auth.Persistence.LOCAL
+            : firebase.auth.Auth.Persistence.SESSION;
+          try { await firebase.auth().setPersistence(persistence); } catch (_) {}
 
-        setLoginLoading(true, "Authenticating with Firebase...");
-        const userCredential = await firebase.auth().signInWithEmailAndPassword(email, pass);
-        let fbUser = userCredential.user;
+          setLoginLoading(true, "Authenticating with Firebase...");
+          const userCredential = await firebase.auth().signInWithEmailAndPassword(email, pass);
+          let fbUser = userCredential.user;
 
-        // Always reload fresh emailVerified status from Firebase servers (prevents stale cache!)
-        try { await fbUser.reload(); } catch (_) {}
-        fbUser = firebase.auth().currentUser || fbUser;
+          // Always reload fresh emailVerified status from Firebase servers (prevents stale cache!)
+          try { await fbUser.reload(); } catch (_) {}
+          fbUser = firebase.auth().currentUser || fbUser;
 
-        // Enforce email verification for Firebase accounts (keep fbUser signed in ONLY for resend/reload)
-        if (!fbUser.emailVerified) {
-          ClubAPI.clearSession();
-          showLoginError("Your email address is not verified yet. Please verify your email below to continue.");
-          window.showEmailVerifyPanel(fbUser.email);
-          setLoginLoading(false);
+          // Enforce email verification for Firebase accounts (keep fbUser signed in ONLY for resend/reload)
+          if (!fbUser.emailVerified) {
+            ClubAPI.clearSession();
+            showLoginError("Your email address is not verified yet. Please verify your email below to continue.");
+            window.showEmailVerifyPanel(fbUser.email);
+            return;
+          }
+
+          window.hideEmailVerifyPanel();
+          setLoginLoading(true, "Verifying administrator approval...");
+          const idToken = await fbUser.getIdToken(true);
+          const res = await ClubAPI.firebaseLogin(fbUser.email, fbUser.uid, idToken, true, rememberMe);
+          if (!res || !res.token || !res.user) {
+            throw new Error("Unable to establish a secure administrator session.");
+          }
+          loginFeedback.style.display = "none";
+          setAuthState('AUTHENTICATED', res.user);
           return;
+        } catch (fbErr) {
+          fbAuthErrorCode = (fbErr && typeof fbErr.code === 'string' && fbErr.code.startsWith('auth/')) ? fbErr.code : null;
+          if (fbAuthErrorCode === 'auth/user-disabled') {
+            showLoginError("This administrator account has been disabled. Please contact a Super Admin.");
+            return;
+          }
+          if (fbAuthErrorCode === 'auth/too-many-requests') {
+            showLoginError("Access temporarily locked due to too many failed attempts. Please wait or reset your password.");
+            return;
+          }
+          if (fbAuthErrorCode === 'auth/network-request-failed') {
+            showLoginError("Network error while reaching authentication service. Please check your mobile internet connection and try again.");
+            return;
+          }
+          // If Firebase succeeded but our Express API denied or failed (403/404/405/503/network), stop & show exact reason
+          if (!fbAuthErrorCode && fbErr && fbErr.message) {
+            if (fbErr.code === 'NOT_AUTHORIZED' || fbErr.code === 'PENDING_APPROVAL' || fbErr.code === 'ACCOUNT_DISABLED' || fbErr.status === 403) {
+              try { await firebase.auth().signOut(); } catch (_) {}
+            }
+            ClubAPI.clearSession();
+            showLoginError(fbErr.message);
+            return;
+          }
         }
+      }
 
-        window.hideEmailVerifyPanel();
-        setLoginLoading(true, "Verifying administrator approval...");
-        const idToken = await fbUser.getIdToken(true);
-        const res = await ClubAPI.firebaseLogin(fbUser.email, fbUser.uid, idToken, true, rememberMe);
-        if (!res || !res.token || !res.user) {
-          throw new Error("Unable to establish a secure administrator session.");
-        }
+      // Server-side database authentication fallback (for local admin accounts)
+      try {
+        setLoginLoading(true, "Verifying administrator account...");
+        const res = await ClubAPI.login(email, pass, rememberMe);
         loginFeedback.style.display = "none";
         setAuthState('AUTHENTICATED', res.user);
-        setLoginLoading(false);
-        return;
-      } catch (fbErr) {
-        fbAuthErrorCode = fbErr.code || null;
-        if (fbErr.code === 'auth/user-disabled') {
-          showLoginError("This administrator account has been disabled. Please contact a Super Admin.");
-          setLoginLoading(false);
-          return;
+      } catch (err) {
+        let errMsg = err.message || "Unable to sign in. Please try again.";
+        if (err.code === 'STATIC_HOST_NO_BACKEND' || err.code === 'HTTP_404' || err.code === 'HTTP_405') {
+          errMsg = err.message;
+        } else if (errMsg.includes('Connection to Subhas Sangha server unavailable') || errMsg.includes('Failed to fetch')) {
+          errMsg = "Unable to reach the authentication server. Please check your internet connection or ensure the backend server is running.";
+        } else if (fbAuthErrorCode === 'auth/wrong-password' || fbAuthErrorCode === 'auth/invalid-credential') {
+          errMsg = "Invalid administrator email or password. Please verify your credentials or click Forgot Password.";
         }
-        if (fbErr.code === 'auth/too-many-requests') {
-          showLoginError("Access temporarily locked due to too many failed attempts. Please wait or reset your password.");
-          setLoginLoading(false);
-          return;
-        }
-        // If Firebase succeeded but our server explicitly denied (e.g., pending approval / not authorized), stop and show exact reason
-        if (!fbErr.code && fbErr.message) {
-          try { await firebase.auth().signOut(); } catch (_) {}
-          ClubAPI.clearSession();
-          showLoginError(fbErr.message);
-          setLoginLoading(false);
-          return;
-        }
+        showLoginError(errMsg);
       }
-    }
-
-    // Server-side database authentication fallback (for local admin accounts)
-    try {
-      setLoginLoading(true, "Verifying administrator account...");
-      const res = await ClubAPI.login(email, pass, rememberMe);
-      loginFeedback.style.display = "none";
-      setAuthState('AUTHENTICATED', res.user);
-    } catch (err) {
-      let errMsg = err.message;
-      if (errMsg.includes('Connection to Subhas Sangha server unavailable') || errMsg.includes('Failed to fetch')) {
-        errMsg = "Unable to reach the authentication server. Please ensure the server is running (npm start) and try again.";
-      } else if (fbAuthErrorCode === 'auth/wrong-password' || fbAuthErrorCode === 'auth/invalid-credential') {
-        errMsg = "Invalid administrator email or password. Please verify your credentials or click Forgot Password.";
-      }
-      showLoginError(errMsg);
     } finally {
+      isExplicitLoginInProgress = false;
       setLoginLoading(false);
     }
   });
@@ -7531,7 +7555,7 @@ function viewMemberProfile(id) {
 
       <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
         <div style="width:76px;height:76px;border-radius:12px;background:#061426;border:1px solid var(--gold);display:grid;place-items:center;overflow:hidden">
-          ${m.photo_url ? `<img src="${escapeHtml(m.photo_url)}" alt="${escapeHtml(m.full_name || 'Member photo')}" style="width:100%;height:100%;object-fit:cover">` : `<span style="font:700 24px 'Cinzel',serif;color:var(--gold)">SS</span>`}
+          ${m.photo_url ? `<img src="${escapeHtml(ClubAPI.resolveAssetUrl(m.photo_url))}" alt="${escapeHtml(m.full_name || 'Member photo')}" style="width:100%;height:100%;object-fit:cover">` : `<span style="font:700 24px 'Cinzel',serif;color:var(--gold)">SS</span>`}
         </div>
         <div style="flex:1">
           <h3 style="font:700 18px 'Cinzel',serif;color:var(--white);margin-bottom:4px">${escapeHtml(m.full_name)}</h3>
@@ -8035,7 +8059,7 @@ async function loadAdmissionsAdmin() {
       const tr = document.createElement("tr");
       const safeId = escapeHtml(a.id).replace(/'/g, "\\'");
       const studentMeta = a.is_student
-        ? `<br><span class="badge badge-verified" style="margin-top:4px">Student · ${escapeHtml(a.student_verification_status || 'Pending Review')}</span><br><small style="color:var(--muted)">${escapeHtml(a.student_institution || '')} · ${escapeHtml(a.student_proof_type || '')} ${escapeHtml(a.student_proof_number || '')}${a.student_proof_url ? ` · <a href="${escapeHtml(a.student_proof_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);text-decoration:underline">View Proof</a>` : ''}</small>`
+        ? `<br><span class="badge badge-verified" style="margin-top:4px">Student · ${escapeHtml(a.student_verification_status || 'Pending Review')}</span><br><small style="color:var(--muted)">${escapeHtml(a.student_institution || '')} · ${escapeHtml(a.student_proof_type || '')} ${escapeHtml(a.student_proof_number || '')}${a.student_proof_url ? ` · <a href="${escapeHtml(ClubAPI.resolveAssetUrl(a.student_proof_url))}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);text-decoration:underline">View Proof</a>` : ''}</small>`
         : '';
       const needsStudentVerify = a.is_student && a.student_verification_status !== 'Verified';
       tr.innerHTML = `
@@ -8043,7 +8067,7 @@ async function loadAdmissionsAdmin() {
         <td><strong>${escapeHtml(a.full_name)}</strong><br><small style="color:var(--muted)">${escapeHtml(a.email || '')}</small></td>
         <td>${escapeHtml(a.phone)}</td>
         <td>${escapeHtml(a.type)} (₹${Number(a.fee || 0)})${studentMeta}</td>
-        <td>${escapeHtml(a.payment_status || '')} (${escapeHtml(a.transaction_id || 'N/A')})${a.payment_proof_url ? `<br><a href="${escapeHtml(a.payment_proof_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);font-size:11px;text-decoration:underline">View Payment Proof</a>` : ''}</td>
+        <td>${escapeHtml(a.payment_status || '')} (${escapeHtml(a.transaction_id || 'N/A')})${a.payment_proof_url ? `<br><a href="${escapeHtml(ClubAPI.resolveAssetUrl(a.payment_proof_url))}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);font-size:11px;text-decoration:underline">View Payment Proof</a>` : ''}</td>
         <td><span class="badge ${a.status === 'Approved' ? 'badge-active' : (a.status === 'Rejected' ? 'badge-expelled' : 'badge-pending')}">${escapeHtml(a.status)}</span></td>
         <td><div class="action-btns">
           ${needsStudentVerify ? `<button type="button" class="btn-act btn-act-success" onclick="verifyStudentApp('${safeId}','Verified')">Verify Student</button><button type="button" class="btn-act btn-act-danger" onclick="verifyStudentApp('${safeId}','Rejected')">Reject Proof</button>` : ''}

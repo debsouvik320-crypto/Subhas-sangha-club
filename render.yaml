@@ -1,0 +1,26 @@
+# Render Free Blueprint — Subhas Sangha Club Backend API
+# Zero secrets stored here! Enter TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, and CLOUDINARY_URL
+# inside Render Dashboard -> Environment Variables only.
+services:
+  - type: web
+    name: subhas-sangha-club-api
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ALLOWED_ORIGINS
+        value: https://debsouvik320-crypto.github.io
+      - key: CLOUDINARY_FOLDER
+        value: subhas-sangha
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: CLOUDINARY_URL
+        sync: false

@@ -187,7 +187,7 @@ function renderEvents() {
 
     const img = document.createElement("img");
     img.className = "event-poster";
-    img.src = ev.poster_url || 'assets/gallery/cultural_events.jpg';
+    img.src = ClubAPI.resolveAssetUrl(ev.poster_url) || 'assets/gallery/cultural_events.jpg';
     img.alt = ev.title || 'Subhas Sangha Club Event';
     img.loading = "lazy";
     img.onerror = () => { img.src = 'assets/gallery/cultural_events.jpg'; };

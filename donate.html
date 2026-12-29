@@ -378,7 +378,7 @@ ClubAPI.getPaymentSettings().then(settings => {
     document.getElementById("displayPayee2").textContent = settings.upi_payee_name;
   }
   if (settings.qr_code_image) {
-    document.getElementById("displayQrCode").src = settings.qr_code_image;
+    document.getElementById("displayQrCode").src = ClubAPI.resolveAssetUrl(settings.qr_code_image);
   }
   if (settings.donation_description) {
     document.getElementById("donationPageDesc").textContent = settings.donation_description;

@@ -3,19 +3,25 @@
   "version": "1.0.0",
   "description": "",
   "main": "server.js",
+  "engines": {
+    "node": ">=22.5.0"
+  },
   "scripts": {
     "start": "node server.js",
     "server": "node server.js",
-    "check": "node --check server.js && node --check db.js && node --check api.js && node --check firebase-config.js",
-    "build": "node scratch/check_html_scripts.js && node scratch/check_ids.js && npm run check",
-    "test": "node scratch/check_html_scripts.js && node scratch/check_ids.js"
+    "check": "node --check server.js && node --check db.js && node --check storage.js && node --check api.js && node --check firebase-config.js",
+    "build": "npm run check",
+    "test": "node scratch/check_html_scripts.js && node scratch/check_ids.js",
+    "migrate:dry-run": "node scripts/migrate_to_turso_cloudinary.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@libsql/client": "^0.18.0",
     "archiver": "^8.0.0",
+    "cloudinary": "^2.12.1",
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "multer": "^2.4.0"

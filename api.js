@@ -12,22 +12,93 @@
   }
 }(typeof self !== 'undefined' ? self : this, function () {
 
+  // Explicit production API override (set <meta name="club-api-base" content="https://your-backend-host">
+  // or window.CLUB_API_BASE = "https://your-backend-host" when frontend is hosted statically e.g. GitHub Pages).
+  const EXPLICIT_API_BASE = (function () {
+    if (typeof window === 'undefined') return '';
+    try {
+      let candidate = '';
+      if (typeof window.CLUB_API_BASE === 'string' && window.CLUB_API_BASE.trim()) {
+        candidate = window.CLUB_API_BASE.trim();
+      } else if (typeof document !== 'undefined') {
+        const meta = document.querySelector('meta[name="club-api-base"]');
+        if (meta && meta.content && meta.content.trim()) {
+          candidate = meta.content.trim();
+        }
+      }
+      if (candidate) {
+        const parsed = new URL(candidate);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          return parsed.origin + parsed.pathname.replace(/\/+$/, '');
+        }
+      }
+    } catch (e) {}
+    return '';
+  })();
+
+  const IS_STATIC_HOST_NO_BACKEND = (function () {
+    if (EXPLICIT_API_BASE || typeof window === 'undefined' || !window.location) return false;
+    const host = (window.location.hostname || '').toLowerCase();
+    return host.endsWith('.github.io') || host.endsWith('.web.app') || host.endsWith('.firebaseapp.com');
+  })();
+
   const API_BASE = (function () {
+    if (EXPLICIT_API_BASE) return EXPLICIT_API_BASE;
     if (typeof window !== 'undefined' && window.location) {
       const port = window.location.port;
       const protocol = window.location.protocol;
       const hostname = window.location.hostname || 'localhost';
-      // Production HTTPS or Express same-origin HTTP (anything except common static dev servers / file://)
+      // Local static dev servers / file:// route to local Express server on port 8080
       const staticDevPorts = new Set(['5500', '5501', '5173', '5174', '3000', '4173']);
       if ((protocol === 'http:' || protocol === 'https:') && !staticDevPorts.has(port)) {
         return window.location.origin;
       }
-      // When opened via Live Server / Vite / file://, route API calls to local Express server on port 8080
       const targetProto = (protocol && protocol.startsWith('http')) ? protocol : 'http:';
       return `${targetProto}//${hostname}:8080`;
     }
     return 'http://localhost:8080';
   })();
+
+  function resolveAssetUrl(url) {
+    if (!url || typeof url !== 'string') return '';
+    const trimmed = url.trim();
+    if (/^(https?:|data:|blob:)/i.test(trimmed)) return trimmed;
+    if (trimmed.startsWith('/uploads/')) return `${API_BASE}${trimmed}`;
+    return trimmed;
+  }
+
+  function makeFriendlyHttpError(status, rawText, endpoint) {
+    const looksHtml = /<\s*(!doctype|html|head|body)/i.test(rawText || '');
+    const mentionsGhPages = /there isn'?t a github pages site here/i.test(rawText || '');
+    if (IS_STATIC_HOST_NO_BACKEND || mentionsGhPages) {
+      const err = new Error('The live backend API server is not connected to this static site yet. Please deploy the Express backend and set the production API URL.');
+      err.code = 'STATIC_HOST_NO_BACKEND';
+      err.status = status;
+      return err;
+    }
+    if (status === 404) {
+      const err = new Error(`Service endpoint not found (HTTP 404). Please verify the backend server URL is configured correctly.`);
+      err.code = 'HTTP_404';
+      err.status = 404;
+      return err;
+    }
+    if (status === 405) {
+      const err = new Error('This hosting server does not support API requests (HTTP 405). The frontend must be connected to the deployed Express backend.');
+      err.code = 'HTTP_405';
+      err.status = 405;
+      return err;
+    }
+    if (status === 502 || status === 503 || status === 504) {
+      const err = new Error(`The club server is temporarily unavailable (HTTP ${status}). Please try again shortly.`);
+      err.code = 'SERVER_UNAVAILABLE';
+      err.status = status;
+      return err;
+    }
+    const safeMsg = looksHtml ? `Server returned an unexpected error (HTTP ${status}). Please try again later.` : (rawText && rawText.length <= 240 ? rawText.trim() : `Request failed (HTTP ${status}).`);
+    const err = new Error(safeMsg);
+    err.status = status;
+    return err;
+  }
 
   const TOKEN_KEY = 'ss_admin_token';
   const USER_KEY = 'ss_admin_user';
@@ -127,6 +198,20 @@
 
     const isGet = !options.method || options.method.toUpperCase() === 'GET';
 
+    // Fail fast with a clean message when opened on GitHub Pages / Firebase static hosting with no backend configured
+    if (IS_STATIC_HOST_NO_BACKEND) {
+      if (isGet) {
+        try {
+          const cached = localStorage.getItem(`ss_cache_${endpoint}`);
+          if (cached) return JSON.parse(cached);
+        } catch (e) {}
+      }
+      const err = new Error('The live backend API server is not connected to this static site yet. Please deploy the Express backend and set the production API URL.');
+      err.code = 'STATIC_HOST_NO_BACKEND';
+      err.status = 404;
+      throw err;
+    }
+
     try {
       const res = await fetch(url, config);
 
@@ -134,7 +219,10 @@
       if (contentType.includes('application/json')) {
         const json = await res.json();
         if (!res.ok) {
-          throw new Error(json.error || `Request failed (${res.status})`);
+          const err = new Error(json.error || `Request failed (HTTP ${res.status})`);
+          err.status = res.status;
+          if (json.code) err.code = json.code;
+          throw err;
         }
         // Cache successful GET responses in localStorage for offline resilience
         if (isGet) {
@@ -146,11 +234,19 @@
       } else {
         const text = await res.text();
         if (!res.ok) {
-          throw new Error(text || `Request failed (${res.status})`);
+          throw makeFriendlyHttpError(res.status, text, endpoint);
+        }
+        // Guard against static hosts returning HTTP 200 HTML for missing /api/* routes (e.g. SPA fallback)
+        if (endpoint.startsWith('/api/') && /<\s*(!doctype|html)/i.test(text || '')) {
+          throw makeFriendlyHttpError(404, text, endpoint);
         }
         return text;
       }
     } catch (err) {
+      // Do NOT silently mask static-host misconfiguration on /api/gallery/albums
+      if (err && err.code === 'STATIC_HOST_NO_BACKEND') {
+        throw err;
+      }
       // Offline / Connection Failure Resilience
       if (isGet) {
         try {
@@ -178,9 +274,11 @@
         if (endpoint.startsWith('/api/audit-logs')) return [];
       }
 
-      // Friendly error handling for mutations
+      // Friendly error handling for mutations & network drops
       if (err.name === 'TypeError' && err.message.toLowerCase().includes('fetch')) {
-        throw new Error('Connection to Subhas Sangha server unavailable. Please ensure server is running or check internet connection.');
+        const netErr = new Error('Connection to Subhas Sangha server unavailable. Please check your internet connection or ensure the backend server is running.');
+        netErr.code = 'NETWORK_ERROR';
+        throw netErr;
       }
       throw err;
     }
@@ -188,6 +286,8 @@
 
   return {
     API_BASE,
+    IS_STATIC_HOST_NO_BACKEND,
+    resolveAssetUrl,
     getToken,
     setSession,
     clearSession,

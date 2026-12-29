@@ -257,7 +257,7 @@ function renderEdition(ed) {
   document.getElementById("pujaCultural").textContent = ed.cultural_programs || 'Cultural program details will be posted soon.';
   document.getElementById("pujaAnnouncements").textContent = ed.announcements || 'Check the Notice Board for verified announcements.';
   if (ed.banner_image) {
-    document.getElementById("pujaBannerImg").src = ed.banner_image;
+    document.getElementById("pujaBannerImg").src = ClubAPI.resolveAssetUrl(ed.banner_image);
   }
 }
 
@@ -300,7 +300,7 @@ async function initPujaPage() {
       card.className = "photo-card";
       const img = document.createElement("img");
       img.className = "gallery-thumb";
-      img.src = p.photo_url || 'assets/gallery/durga_puja.jpg';
+      img.src = ClubAPI.resolveAssetUrl(p.photo_url) || 'assets/gallery/durga_puja.jpg';
       img.alt = p.title || 'Durga Puja photograph';
       img.loading = "lazy";
       img.onerror = () => { img.src = 'assets/gallery/durga_puja.jpg'; };

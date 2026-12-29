@@ -588,7 +588,7 @@ if (window.ClubAPI && ClubAPI.getPaymentSettings) {
     const payeeEl = document.getElementById("admissionPayeeDisplay");
     if (payeeEl) payeeEl.textContent = CLUB_UPI_NAME;
     const qrEl = document.getElementById("admissionQrCode");
-    if (qrEl && s.qr_code_image) qrEl.src = s.qr_code_image;
+    if (qrEl && s.qr_code_image) qrEl.src = ClubAPI.resolveAssetUrl(s.qr_code_image);
     const instrEl = document.getElementById("admissionPaymentInstructions");
     if (instrEl) instrEl.textContent = s.payment_instructions || "";
     const phoneEl = document.getElementById("admissionPayPhone");

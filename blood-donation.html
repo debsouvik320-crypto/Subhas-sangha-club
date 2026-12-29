@@ -339,7 +339,7 @@ async function loadCamps() {
       const statusLabel = isUpcoming ? "Upcoming Event" : "Completed Drive";
 
       card.innerHTML = `
-        <img src="${c.cover_photo || 'club photo.png'}" class="camp-img" alt="${c.title}" onerror="this.src='club photo.png'">
+        <img src="${ClubAPI.resolveAssetUrl(c.cover_photo) || 'club photo.png'}" class="camp-img" alt="${c.title}" onerror="this.src='club photo.png'">
         <div class="camp-body">
           <span class="camp-badge ${badgeClass}">${statusLabel}</span>
           <h3>${c.title}</h3>

@@ -4,7 +4,8 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const multer = require('multer');
-const { db, dataDir, uploadsDir, hashPassword, verifyPassword, allocateUniqueMemberId } = require('./db.js');
+const { db, dbAsync, isTursoEnabled, storageMode, dataDir, uploadsDir, hashPassword, verifyPassword, allocateUniqueMemberIdAsync, initDatabase } = require('./db.js');
+const MediaStorage = require('./storage.js');
 const RBAC = require('./permissions.js');
 
 const app = express();
@@ -23,8 +24,27 @@ app.use((req, res, next) => {
   next();
 });
 
-// Middleware
-app.use(cors());
+// Middleware (explicit CORS config supporting cross-origin static frontend <-> deployed Express API)
+const configuredOrigins = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map(o => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+app.use(cors({
+  origin: configuredOrigins.length > 0
+    ? (origin, cb) => {
+        if (!origin) return cb(null, true); // Allow server-to-server / curl / same-origin
+        const clean = origin.replace(/\/+$/, '');
+        if (configuredOrigins.includes(clean) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(clean)) {
+          return cb(null, true);
+        }
+        return cb(new Error('Origin not allowed by CORS policy.'));
+      }
+    : true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  maxAge: 86400
+}));
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
@@ -49,52 +69,23 @@ function rateLimit(maxRequests, windowMs, keyPrefix) {
 const authRateLimit = rateLimit(20, 15 * 60 * 1000, 'auth');
 const formRateLimit = rateLimit(30, 15 * 60 * 1000, 'form');
 
-// Multer storage with strict MIME/extension allowlist (blocks HTML/SVG/JS/executables)
-const ALLOWED_UPLOAD_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf', '.mp4', '.webm', '.mov']);
-const ALLOWED_UPLOAD_MIMES = new Set([
-  'image/jpeg', 'image/png', 'image/webp', 'image/gif',
-  'application/pdf',
-  'video/mp4', 'video/webm', 'video/quicktime'
-]);
-
-const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, uploadsDir);
-  },
-  filename: function (req, file, cb) {
-    const rawExt = path.extname(file.originalname || '').toLowerCase();
-    const safeExt = ALLOWED_UPLOAD_EXTS.has(rawExt) ? rawExt : '';
-    const unique = Date.now() + '-' + crypto.randomBytes(6).toString('hex');
-    cb(null, 'file-' + unique + safeExt);
-  }
+// Dual-mode Multer middlewares (local ./uploads/ by default; memory+Cloudinary when CLOUDINARY_URL is set)
+const ALLOWED_UPLOAD_EXTS = MediaStorage.DEFAULT_ALLOWED_EXTS;
+const ALLOWED_UPLOAD_MIMES = MediaStorage.DEFAULT_ALLOWED_MIMES;
+const upload = MediaStorage.createUploadMiddleware({
+  uploadsDir,
+  allowedExts: ALLOWED_UPLOAD_EXTS,
+  allowedMimes: ALLOWED_UPLOAD_MIMES,
+  maxFileSize: 25 * 1024 * 1024,
+  errorMessage: 'Unsupported file type. Allowed: JPG, PNG, WebP, GIF, PDF, MP4, WebM, MOV.'
 });
-const upload = multer({
-  storage: storage,
-  limits: { fileSize: 25 * 1024 * 1024 }, // 25MB (supports short videos & images)
-  fileFilter: function (req, file, cb) {
-    const ext = path.extname(file.originalname || '').toLowerCase();
-    if (ALLOWED_UPLOAD_EXTS.has(ext) && ALLOWED_UPLOAD_MIMES.has((file.mimetype || '').toLowerCase())) {
-      cb(null, true);
-    } else {
-      cb(new Error('Unsupported file type. Allowed: JPG, PNG, WebP, GIF, PDF, MP4, WebM, MOV.'));
-    }
-  }
-});
-
-const ALLOWED_GALLERY_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
-const ALLOWED_GALLERY_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
-const galleryPhotoUpload = multer({
-  storage: storage,
-  limits: { fileSize: 25 * 1024 * 1024, files: 150 },
-  fileFilter: function (req, file, cb) {
-    const ext = path.extname(file.originalname || '').toLowerCase();
-    const mime = (file.mimetype || '').toLowerCase();
-    if (ALLOWED_GALLERY_EXTS.has(ext) && ALLOWED_GALLERY_MIMES.has(mime)) {
-      cb(null, true);
-    } else {
-      cb(new Error('Unsupported photo format. Allowed: JPG, JPEG, PNG, and WEBP.'));
-    }
-  }
+const galleryPhotoUpload = MediaStorage.createUploadMiddleware({
+  uploadsDir,
+  allowedExts: MediaStorage.GALLERY_ALLOWED_EXTS,
+  allowedMimes: MediaStorage.GALLERY_ALLOWED_MIMES,
+  maxFileSize: 25 * 1024 * 1024,
+  maxFiles: 150,
+  errorMessage: 'Unsupported photo format. Allowed: JPG, JPEG, PNG, and WEBP.'
 });
 
 // Block direct HTTP access to sensitive backend, database, config, and internal files
@@ -108,6 +99,9 @@ const BLOCKED_STATIC_PATTERNS = [
   /^\/node_modules(\/|$)/i,
   /^\/server\.js$/i,
   /^\/db\.js$/i,
+  /^\/storage\.js$/i,
+  /^\/scripts(\/|$)/i,
+  /^\/render\.yaml$/i,
   /^\/schema\.sql$/i,
   /^\/package(-lock)?\.json$/i,
   /^\/firebase\.json$/i,
@@ -137,28 +131,74 @@ const SESSION_TTL_SHORT_MS = 8 * 60 * 60 * 1000; // 8 hours (standard session)
 const SESSION_TTL_REMEMBER_MS = 30 * 24 * 60 * 60 * 1000; // 30 days (Remember Me)
 const activeSessions = new Map();
 
-function createSession(sessionData, rememberMe = false) {
+function hashSessionToken(token) {
+  return crypto.createHash('sha256').update(String(token || '')).digest('hex');
+}
+
+async function createSession(sessionData, rememberMe = false) {
   const token = 'ss-adm-' + crypto.randomBytes(32).toString('hex');
   const ttl = rememberMe ? SESSION_TTL_REMEMBER_MS : SESSION_TTL_SHORT_MS;
-  activeSessions.set(token, { ...sessionData, rememberMe: !!rememberMe, expiresAt: Date.now() + ttl });
+  const expiresAt = Date.now() + ttl;
+  const full = { ...sessionData, rememberMe: !!rememberMe, expiresAt };
+  activeSessions.set(token, full);
+  try {
+    await dbAsync.run(
+      'INSERT INTO admin_sessions (token_hash, admin_user_id, session_json, remember_me, expires_at) VALUES (?, ?, ?, ?, ?)',
+      hashSessionToken(token),
+      Number(sessionData.id),
+      JSON.stringify(full),
+      rememberMe ? 1 : 0,
+      expiresAt
+    );
+  } catch (e) {
+    console.warn('Note persisting session:', e.message);
+  }
   return token;
 }
 
-function getValidSession(token) {
+async function getValidSession(token) {
   if (!token) return null;
-  const session = activeSessions.get(token);
+  let session = activeSessions.get(token);
+  if (!session) {
+    try {
+      const row = await dbAsync.get(
+        'SELECT session_json, expires_at FROM admin_sessions WHERE token_hash = ?',
+        hashSessionToken(token)
+      );
+      if (row) {
+        if (Number(row.expires_at) && Date.now() > Number(row.expires_at)) {
+          await dbAsync.run('DELETE FROM admin_sessions WHERE token_hash = ?', hashSessionToken(token));
+          return null;
+        }
+        session = JSON.parse(row.session_json);
+        activeSessions.set(token, session);
+      }
+    } catch (_) {}
+  }
   if (!session) return null;
   if (session.expiresAt && Date.now() > session.expiresAt) {
-    activeSessions.delete(token);
+    await deleteSessionToken(token);
+    try { await dbAsync.run('DELETE FROM admin_sessions WHERE token_hash = ?', hashSessionToken(token)); } catch (_) {}
     return null;
   }
   return session;
 }
 
-function revokeUserSessions(userId) {
+async function deleteSessionToken(token) {
+  if (!token) return;
+  activeSessions.delete(token);
+  try {
+    await dbAsync.run('DELETE FROM admin_sessions WHERE token_hash = ?', hashSessionToken(token));
+  } catch (_) {}
+}
+
+async function revokeUserSessions(userId) {
   for (const [tok, sess] of activeSessions.entries()) {
     if (sess.id === userId) activeSessions.delete(tok);
   }
+  try {
+    await dbAsync.run('DELETE FROM admin_sessions WHERE admin_user_id = ?', Number(userId));
+  } catch (_) {}
 }
 
 // Simple safe URL validator (blocks javascript: and data: URIs)
@@ -180,22 +220,22 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim());
 }
 
-function authenticate(req, res, next) {
+async function authenticate(req, res, next) {
   const authHeader = req.headers.authorization;
   if (!authHeader) {
     return res.status(401).json({ error: 'Authorization header required' });
   }
 
   const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-  const session = getValidSession(token);
+  const session = await getValidSession(token);
   if (!session) {
     return res.status(401).json({ error: 'Invalid or expired session token' });
   }
 
   // Always verify live role & account status from DB (instant revocation/demotion enforcement)
-  const dbUser = db.prepare('SELECT id, email, full_name, role, status FROM admin_users WHERE id = ?').get(session.id);
+  const dbUser = await dbAsync.prepare('SELECT id, email, full_name, role, status FROM admin_users WHERE id = ?').get(session.id);
   if (!dbUser || dbUser.status !== 'Approved' || !RBAC.isValidRole(dbUser.role)) {
-    activeSessions.delete(token);
+    await deleteSessionToken(token);
     return res.status(401).json({ error: 'Administrator account is no longer active or authorized.' });
   }
 
@@ -210,13 +250,13 @@ function authenticate(req, res, next) {
   next();
 }
 
-function optionalAuthenticate(req, res, next) {
+async function optionalAuthenticate(req, res, next) {
   const authHeader = req.headers.authorization;
   if (authHeader) {
     const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-    const session = getValidSession(token);
+    const session = await getValidSession(token);
     if (session) {
-      const dbUser = db.prepare('SELECT id, email, full_name, role, status FROM admin_users WHERE id = ?').get(session.id);
+      const dbUser = await dbAsync.prepare('SELECT id, email, full_name, role, status FROM admin_users WHERE id = ?').get(session.id);
       if (dbUser && dbUser.status === 'Approved' && RBAC.isValidRole(dbUser.role)) {
         req.user = {
           ...session,
@@ -233,7 +273,7 @@ function optionalAuthenticate(req, res, next) {
 }
 
 function requirePermission(...requiredPerms) {
-  return function (req, res, next) {
+  return async function (req, res, next) {
     if (!req.user) {
       return res.status(401).json({ error: 'Authentication required' });
     }
@@ -241,7 +281,7 @@ function requirePermission(...requiredPerms) {
       return next();
     }
     try {
-      recordAudit('RBAC-DENY', req.originalUrl, req.user.email, req.user.role, 'ACCESS_DENIED', null, '403', `Denied ${req.method} ${req.originalUrl} (requires: ${requiredPerms.join(' OR ')}).`);
+      await recordAudit('RBAC-DENY', req.originalUrl, req.user.email, req.user.role, 'ACCESS_DENIED', null, '403', `Denied ${req.method} ${req.originalUrl} (requires: ${requiredPerms.join(' OR ')}).`);
     } catch (_) {}
     return res.status(403).json({
       code: 'PERMISSION_DENIED',
@@ -268,8 +308,8 @@ function requireRoles(...allowedRoles) {
   };
 }
 
-function countApprovedSuperAdmins() {
-  return db.prepare("SELECT COUNT(*) AS c FROM admin_users WHERE role = 'Super Admin' AND status = 'Approved'").get().c;
+async function countApprovedSuperAdmins() {
+  return (await dbAsync.prepare("SELECT COUNT(*) AS c FROM admin_users WHERE role = 'Super Admin' AND status = 'Approved'").get()).c;
 }
 
 // Data masking for public/unauthorized views
@@ -292,13 +332,13 @@ function maskMember(member, isAdmin) {
 }
 
 // Audit logging helper
-function recordAudit(memberId, memberName, adminEmail, adminRole, action, prevStatus, newStatus, reason) {
+async function recordAudit(memberId, memberName, adminEmail, adminRole, action, prevStatus, newStatus, reason) {
   try {
-    const stmt = db.prepare(`
+    const stmt = dbAsync.prepare(`
       INSERT INTO audit_logs (member_id, member_name, admin_email, admin_role, action, previous_status, new_status, reason_or_notes)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    stmt.run(
+    await stmt.run(
       memberId || 'SYSTEM',
       memberName || 'N/A',
       adminEmail || 'system@subhassangha.org',
@@ -332,7 +372,7 @@ function toCsv(rows, headers, fields) {
 // 1. AUTHENTICATION & USER MANAGEMENT ROUTES
 // ============================================================================
 
-app.post('/api/auth/login', authRateLimit, (req, res) => {
+app.post('/api/auth/login', authRateLimit, async (req, res) => {
   try {
     const { email, password, remember_me } = req.body || {};
     if (!email || !password) {
@@ -340,7 +380,7 @@ app.post('/api/auth/login', authRateLimit, (req, res) => {
     }
 
     const emailNorm = email.trim().toLowerCase();
-    const user = db.prepare('SELECT * FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
+    const user = await dbAsync.prepare('SELECT * FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
     if (!user || !verifyPassword(password, user.password_hash)) {
       return res.status(401).json({
         error: 'Invalid email address or password. Please check your credentials and try again.'
@@ -380,9 +420,9 @@ app.post('/api/auth/login', authRateLimit, (req, res) => {
       role: user.role,
       permissions: RBAC.getPermissionsForRole(user.role)
     };
-    const token = createSession(sessionData, !!remember_me);
+    const token = await createSession(sessionData, !!remember_me);
 
-    recordAudit('USER-LOGIN', user.full_name, user.email, user.role, 'ADMIN_LOGIN', null, 'Active', 'Signed in to central admin dashboard.');
+    await recordAudit('USER-LOGIN', user.full_name, user.email, user.role, 'ADMIN_LOGIN', null, 'Active', 'Signed in to central admin dashboard.');
 
     res.json({
       success: true,
@@ -397,31 +437,31 @@ app.post('/api/auth/login', authRateLimit, (req, res) => {
 // ============================================================================
 // ONE-TIME FIRST SUPER ADMIN BOOTSTRAP INITIALIZATION
 // ============================================================================
-function isSuperAdminSetupCompleted() {
-  const row = db.prepare("SELECT value FROM website_settings WHERE key = 'super_admin_initialized'").get();
+async function isSuperAdminSetupCompleted() {
+  const row = await dbAsync.prepare("SELECT value FROM website_settings WHERE key = 'super_admin_initialized'").get();
   return !!(row && row.value === '1');
 }
 
 const SETUP_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
-function getOrCreateBootstrapTokenHash() {
+async function getOrCreateBootstrapTokenHash() {
   if (process.env.SUPER_ADMIN_SETUP_TOKEN && String(process.env.SUPER_ADMIN_SETUP_TOKEN).trim()) {
     return crypto.createHash('sha256').update(String(process.env.SUPER_ADMIN_SETUP_TOKEN).trim()).digest('hex');
   }
-  const existing = db.prepare("SELECT value FROM website_settings WHERE key = 'setup_token_hash'").get();
-  const expRow = db.prepare("SELECT value FROM website_settings WHERE key = 'setup_token_expires_at'").get();
+  const existing = await dbAsync.prepare("SELECT value FROM website_settings WHERE key = 'setup_token_hash'").get();
+  const expRow = await dbAsync.prepare("SELECT value FROM website_settings WHERE key = 'setup_token_expires_at'").get();
   const isExpired = expRow && expRow.value && new Date(expRow.value).getTime() < Date.now();
   if (existing && existing.value && !isExpired) return existing.value;
 
   const rawToken = 'SS-SETUP-' + crypto.randomBytes(16).toString('hex').toUpperCase();
   const hash = crypto.createHash('sha256').update(rawToken).digest('hex');
   const expiresAt = new Date(Date.now() + SETUP_TOKEN_TTL_MS).toISOString();
-  db.prepare(`
+  await dbAsync.prepare(`
     INSERT INTO website_settings (key, value, updated_at)
     VALUES ('setup_token_hash', ?, datetime('now', 'localtime'))
     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
   `).run(hash);
-  db.prepare(`
+  await dbAsync.prepare(`
     INSERT INTO website_settings (key, value, updated_at)
     VALUES ('setup_token_expires_at', ?, datetime('now', 'localtime'))
     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
@@ -429,25 +469,22 @@ function getOrCreateBootstrapTokenHash() {
   return hash;
 }
 
-// Initialize bootstrap token hash once on server startup if not yet initialized (never logs raw token)
-if (!isSuperAdminSetupCompleted()) {
-  getOrCreateBootstrapTokenHash();
-}
+// Bootstrap token hash check runs inside startServer() after initDatabase()
 
 // Public status check (never exposes tokens or hashes)
-app.get('/api/auth/setup-status', (req, res) => {
-  const expRow = db.prepare("SELECT value FROM website_settings WHERE key = 'setup_token_expires_at'").get();
+app.get('/api/auth/setup-status', async (req, res) => {
+  const expRow = await dbAsync.prepare("SELECT value FROM website_settings WHERE key = 'setup_token_expires_at'").get();
   res.json({
-    initialized: isSuperAdminSetupCompleted(),
+    initialized: await isSuperAdminSetupCompleted(),
     requires_token: true,
-    expires_at: !isSuperAdminSetupCompleted() && expRow ? expRow.value : null
+    expires_at: !await isSuperAdminSetupCompleted() && expRow ? expRow.value : null
   });
 });
 
 // One-Time First Super Admin Initialization Endpoint (PERMANENTLY DISABLED after first success)
-app.post('/api/auth/setup-first-super-admin', authRateLimit, (req, res) => {
+app.post('/api/auth/setup-first-super-admin', authRateLimit, async (req, res) => {
   try {
-    if (isSuperAdminSetupCompleted()) {
+    if (await isSuperAdminSetupCompleted()) {
       return res.status(403).json({
         code: 'SETUP_ALREADY_COMPLETED',
         error: 'First Super Admin initialization has already been completed and is permanently disabled.'
@@ -470,9 +507,9 @@ app.post('/api/auth/setup-first-super-admin', authRateLimit, (req, res) => {
 
     // Check short expiration period before verifying token
     if (!process.env.SUPER_ADMIN_SETUP_TOKEN) {
-      const expRow = db.prepare("SELECT value FROM website_settings WHERE key = 'setup_token_expires_at'").get();
+      const expRow = await dbAsync.prepare("SELECT value FROM website_settings WHERE key = 'setup_token_expires_at'").get();
       if (!expRow || !expRow.value || new Date(expRow.value).getTime() < Date.now()) {
-        db.prepare("DELETE FROM website_settings WHERE key IN ('setup_token_hash', 'setup_token_expires_at')").run();
+        await dbAsync.prepare("DELETE FROM website_settings WHERE key IN ('setup_token_hash', 'setup_token_expires_at')").run();
         return res.status(403).json({
           code: 'SETUP_TOKEN_EXPIRED',
           error: 'This one-time setup token has expired. Generate a fresh setup token on the trusted backend.'
@@ -481,7 +518,7 @@ app.post('/api/auth/setup-first-super-admin', authRateLimit, (req, res) => {
     }
 
     // Verify setup token using timing-safe SHA-256 comparison
-    const expectedHashHex = getOrCreateBootstrapTokenHash();
+    const expectedHashHex = await getOrCreateBootstrapTokenHash();
     const givenHashHex = crypto.createHash('sha256').update(String(setup_token).trim()).digest('hex');
     const a = Buffer.from(expectedHashHex, 'hex');
     const b = Buffer.from(givenHashHex, 'hex');
@@ -494,11 +531,11 @@ app.post('/api/auth/setup-first-super-admin', authRateLimit, (req, res) => {
 
     const emailNorm = email.trim().toLowerCase();
     const hashed = hashPassword(password);
-    const existing = db.prepare('SELECT id FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
+    const existing = await dbAsync.prepare('SELECT id FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
 
     let adminId;
     if (existing) {
-      db.prepare(`
+      await dbAsync.prepare(`
         UPDATE admin_users
         SET full_name = ?, password_hash = ?, role = 'Super Admin', status = 'Approved',
             email_verified = 1, firebase_uid = COALESCE(?, firebase_uid),
@@ -507,7 +544,7 @@ app.post('/api/auth/setup-first-super-admin', authRateLimit, (req, res) => {
       `).run(String(full_name).trim().slice(0, 120), hashed, firebase_uid ? String(firebase_uid) : null, existing.id);
       adminId = existing.id;
     } else {
-      const ins = db.prepare(`
+      const ins = await dbAsync.prepare(`
         INSERT INTO admin_users (email, password_hash, full_name, role, status, email_verified, firebase_uid, approved_by, approved_at)
         VALUES (?, ?, ?, 'Super Admin', 'Approved', 1, ?, 'ONE_TIME_SETUP', datetime('now', 'localtime'))
       `).run(emailNorm, hashed, String(full_name).trim().slice(0, 120), firebase_uid ? String(firebase_uid) : null);
@@ -515,14 +552,14 @@ app.post('/api/auth/setup-first-super-admin', authRateLimit, (req, res) => {
     }
 
     // PERMANENTLY LOCK one-time initialization and destroy setup token hash + expiry
-    db.prepare(`
+    await dbAsync.prepare(`
       INSERT INTO website_settings (key, value, updated_at)
       VALUES ('super_admin_initialized', '1', datetime('now', 'localtime'))
       ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at
     `).run();
-    db.prepare("DELETE FROM website_settings WHERE key IN ('setup_token_hash', 'setup_token_expires_at')").run();
+    await dbAsync.prepare("DELETE FROM website_settings WHERE key IN ('setup_token_hash', 'setup_token_expires_at')").run();
 
-    recordAudit(`ADM-${adminId}`, String(full_name).trim(), emailNorm, 'Super Admin', 'SUPER_ADMIN_INITIALIZED', null, 'Approved', 'First Super Admin initialized via one-time setup token. Initialization permanently disabled.');
+    await recordAudit(`ADM-${adminId}`, String(full_name).trim(), emailNorm, 'Super Admin', 'SUPER_ADMIN_INITIALIZED', null, 'Approved', 'First Super Admin initialized via one-time setup token. Initialization permanently disabled.');
 
     res.status(201).json({
       success: true,
@@ -537,7 +574,7 @@ app.post('/api/auth/setup-first-super-admin', authRateLimit, (req, res) => {
 });
 
 // Pre-check invitation code status (returns clear reason codes, never exposes private codes)
-app.post('/api/auth/validate-invitation', authRateLimit, (req, res) => {
+app.post('/api/auth/validate-invitation', authRateLimit, async (req, res) => {
   try {
     const { invitation_code, email } = req.body || {};
     if (!invitation_code || !String(invitation_code).trim()) {
@@ -546,7 +583,7 @@ app.post('/api/auth/validate-invitation', authRateLimit, (req, res) => {
     const cleanCode = String(invitation_code).trim().toUpperCase();
     const codeHash = crypto.createHash('sha256').update(cleanCode).digest('hex');
 
-    const inv = db.prepare('SELECT * FROM admin_invitations WHERE code_hash = ?').get(codeHash);
+    const inv = await dbAsync.prepare('SELECT * FROM admin_invitations WHERE code_hash = ?').get(codeHash);
     if (inv) {
       if (inv.revoked) {
         return res.status(403).json({ valid: false, code: 'INVITE_REVOKED', error: 'This invitation code has been revoked by a Super Admin. Please request a new invitation.' });
@@ -579,7 +616,7 @@ app.post('/api/auth/validate-invitation', authRateLimit, (req, res) => {
 });
 
 // Secure Invite-Only Admin Registration (ALWAYS starts as Pending Approval & role = 'Pending')
-app.post('/api/auth/register', authRateLimit, (req, res) => {
+app.post('/api/auth/register', authRateLimit, async (req, res) => {
   try {
     const { full_name, email, password, confirm_password, invitation_code, firebase_uid } = req.body || {};
     if (!full_name || !email || !password || !invitation_code) {
@@ -596,7 +633,7 @@ app.post('/api/auth/register', authRateLimit, (req, res) => {
     }
 
     const emailNorm = email.trim().toLowerCase();
-    const existing = db.prepare('SELECT id, status FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
+    const existing = await dbAsync.prepare('SELECT id, status FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
     if (existing) {
       const statusMsg = existing.status === 'Pending Approval'
         ? 'An account with this email is already registered and pending Super Admin approval.'
@@ -608,7 +645,7 @@ app.post('/api/auth/register', authRateLimit, (req, res) => {
     const cleanCode = String(invitation_code).trim().toUpperCase();
     const codeHash = crypto.createHash('sha256').update(cleanCode).digest('hex');
 
-    let matchedInvite = db.prepare('SELECT * FROM admin_invitations WHERE code_hash = ?').get(codeHash);
+    let matchedInvite = await dbAsync.prepare('SELECT * FROM admin_invitations WHERE code_hash = ?').get(codeHash);
     let usedEnvInvite = false;
 
     if (matchedInvite) {
@@ -643,39 +680,36 @@ app.post('/api/auth/register', authRateLimit, (req, res) => {
     // CRITICAL: Ignore any role, status, or email_verified flags passed by client
     const hashed = hashPassword(password);
 
-    let newAdminId;
-    db.exec('BEGIN IMMEDIATE TRANSACTION');
-    try {
+    const txOut = await dbAsync.transaction(async (tx) => {
       if (matchedInvite) {
-        const claim = db.prepare(`
+        const claim = await tx.run(`
           UPDATE admin_invitations
           SET used = 1, used_by_email = ?, used_at = datetime('now', 'localtime')
           WHERE id = ? AND used = 0 AND revoked = 0
-        `).run(emailNorm, matchedInvite.id);
+        `, emailNorm, matchedInvite.id);
         if (!claim || claim.changes !== 1) {
-          db.exec('ROLLBACK');
-          return res.status(403).json({ code: 'INVITE_USED', error: 'This invitation code is no longer valid or has already been used.' });
+          return { inviteUsed: true };
         }
       }
 
-      const result = db.prepare(`
+      const result = await tx.run(`
         INSERT INTO admin_users (email, password_hash, full_name, role, status, email_verified, firebase_uid, invite_code_id)
         VALUES (?, ?, ?, 'Pending', 'Pending Approval', 0, ?, ?)
-      `).run(
+      `,
         emailNorm,
         hashed,
         String(full_name).trim().slice(0, 120),
         firebase_uid ? String(firebase_uid).trim() : null,
         matchedInvite ? matchedInvite.id : null
       );
-      newAdminId = result.lastInsertRowid;
-      db.exec('COMMIT');
-    } catch (txErr) {
-      try { db.exec('ROLLBACK'); } catch (_) {}
-      throw txErr;
+      return { inviteUsed: false, newAdminId: result.lastInsertRowid };
+    });
+    if (txOut.inviteUsed) {
+      return res.status(403).json({ code: 'INVITE_USED', error: 'This invitation code is no longer valid or has already been used.' });
     }
+    const newAdminId = txOut.newAdminId;
 
-    recordAudit('ADMIN-REG', String(full_name).trim(), emailNorm, 'Pending', 'ADMIN_REGISTERED_PENDING', null, 'Pending Approval', 'Registered via valid invitation code. Awaiting email verification and Super Admin approval.');
+    await recordAudit('ADMIN-REG', String(full_name).trim(), emailNorm, 'Pending', 'ADMIN_REGISTERED_PENDING', null, 'Pending Approval', 'Registered via valid invitation code. Awaiting email verification and Super Admin approval.');
 
     res.status(201).json({
       success: true,
@@ -690,21 +724,21 @@ app.post('/api/auth/register', authRateLimit, (req, res) => {
 });
 
 // Sync Firebase email verification status (NEVER grants approval or role!)
-app.post('/api/auth/sync-email-verification', authRateLimit, (req, res) => {
+app.post('/api/auth/sync-email-verification', authRateLimit, async (req, res) => {
   try {
     const { email, firebase_uid, email_verified } = req.body || {};
     if (!email || !email_verified) {
       return res.status(400).json({ error: 'Verified email confirmation is required.' });
     }
     const emailNorm = email.trim().toLowerCase();
-    const user = db.prepare('SELECT id, email, status, firebase_uid FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
+    const user = await dbAsync.prepare('SELECT id, email, status, firebase_uid FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
     if (!user) {
       return res.status(404).json({ error: 'Account not found.' });
     }
     if (user.firebase_uid && firebase_uid && user.firebase_uid !== firebase_uid) {
       return res.status(403).json({ error: 'Account verification mismatch.' });
     }
-    db.prepare('UPDATE admin_users SET email_verified = 1, firebase_uid = COALESCE(firebase_uid, ?) WHERE id = ?')
+    dbAsync.prepare('UPDATE admin_users SET email_verified = 1, firebase_uid = COALESCE(firebase_uid, ?) WHERE id = ?')
       .run(firebase_uid ? String(firebase_uid) : null, user.id);
     res.json({ success: true, status: user.status, email_verified: 1 });
   } catch (err) {
@@ -713,7 +747,7 @@ app.post('/api/auth/sync-email-verification', authRateLimit, (req, res) => {
 });
 
 // Forgot Password — generates a single-use SHA-256-hashed reset token valid for 1 hour
-app.post('/api/auth/forgot-password', authRateLimit, (req, res) => {
+app.post('/api/auth/forgot-password', authRateLimit, async (req, res) => {
   try {
     const { email } = req.body || {};
     if (!email || !isValidEmail(email)) {
@@ -721,7 +755,7 @@ app.post('/api/auth/forgot-password', authRateLimit, (req, res) => {
     }
 
     const emailNorm = email.trim().toLowerCase();
-    const user = db.prepare('SELECT id, email, full_name, role FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
+    const user = await dbAsync.prepare('SELECT id, email, full_name, role FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
 
     // Always return a generic response to prevent account enumeration
     const genericMsg = 'If that administrator email exists in our system, password reset instructions have been issued. For Firebase accounts, use the Firebase reset email option; for local accounts running on this server, check the server console for the one-time reset token.';
@@ -731,10 +765,10 @@ app.post('/api/auth/forgot-password', authRateLimit, (req, res) => {
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
       const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
-      db.prepare('INSERT INTO password_resets (admin_user_id, token_hash, expires_at, used) VALUES (?, ?, ?, 0)')
+      dbAsync.prepare('INSERT INTO password_resets (admin_user_id, token_hash, expires_at, used) VALUES (?, ?, ?, 0)')
         .run(user.id, tokenHash, expiresAt);
 
-      recordAudit('PASSWORD-RESET-REQ', user.full_name, user.email, user.role, 'PASSWORD_RESET_REQUESTED', null, 'Pending', 'Requested one-time password reset token.');
+      await recordAudit('PASSWORD-RESET-REQ', user.full_name, user.email, user.role, 'PASSWORD_RESET_REQUESTED', null, 'Pending', 'Requested one-time password reset token.');
 
       // Never expose raw reset token in HTTP response; log securely to server console only when running locally
       if (process.env.NODE_ENV !== 'production') {
@@ -749,7 +783,7 @@ app.post('/api/auth/forgot-password', authRateLimit, (req, res) => {
 });
 
 // Reset Password using single-use token
-app.post('/api/auth/reset-password', authRateLimit, (req, res) => {
+app.post('/api/auth/reset-password', authRateLimit, async (req, res) => {
   try {
     const { token, new_password } = req.body || {};
     if (!token || !new_password) {
@@ -760,7 +794,7 @@ app.post('/api/auth/reset-password', authRateLimit, (req, res) => {
     }
 
     const tokenHash = crypto.createHash('sha256').update(String(token).trim()).digest('hex');
-    const resetRow = db.prepare('SELECT * FROM password_resets WHERE token_hash = ? AND used = 0').get(tokenHash);
+    const resetRow = await dbAsync.prepare('SELECT * FROM password_resets WHERE token_hash = ? AND used = 0').get(tokenHash);
     if (!resetRow) {
       return res.status(400).json({ error: 'Invalid or already used password reset token.' });
     }
@@ -768,16 +802,16 @@ app.post('/api/auth/reset-password', authRateLimit, (req, res) => {
       return res.status(400).json({ error: 'This password reset token has expired. Please request a new one.' });
     }
 
-    const admin = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(resetRow.admin_user_id);
+    const admin = await dbAsync.prepare('SELECT * FROM admin_users WHERE id = ?').get(resetRow.admin_user_id);
     if (!admin) {
       return res.status(404).json({ error: 'Administrator account not found.' });
     }
 
-    db.prepare('UPDATE admin_users SET password_hash = ? WHERE id = ?').run(hashPassword(String(new_password).trim()), admin.id);
-    db.prepare('UPDATE password_resets SET used = 1 WHERE id = ?').run(resetRow.id);
-    revokeUserSessions(admin.id);
+    await dbAsync.prepare('UPDATE admin_users SET password_hash = ? WHERE id = ?').run(hashPassword(String(new_password).trim()), admin.id);
+    await dbAsync.prepare('UPDATE password_resets SET used = 1 WHERE id = ?').run(resetRow.id);
+    await revokeUserSessions(admin.id);
 
-    recordAudit('PASSWORD-RESET-DONE', admin.full_name, admin.email, admin.role, 'PASSWORD_RESET_COMPLETED', null, 'Active', 'Password reset completed via verified one-time token. All active sessions revoked.');
+    await recordAudit('PASSWORD-RESET-DONE', admin.full_name, admin.email, admin.role, 'PASSWORD_RESET_COMPLETED', null, 'Active', 'Password reset completed via verified one-time token. All active sessions revoked.');
 
     res.json({ success: true, message: 'Password reset successfully. You may now sign in with your new password.' });
   } catch (err) {
@@ -786,7 +820,7 @@ app.post('/api/auth/reset-password', authRateLimit, (req, res) => {
 });
 
 // Firebase Authentication Verification & Admin Session Generation
-app.post('/api/auth/firebase-login', authRateLimit, (req, res) => {
+app.post('/api/auth/firebase-login', authRateLimit, async (req, res) => {
   try {
     const { email, uid, email_verified, remember_me } = req.body || {};
     if (!email) {
@@ -795,20 +829,20 @@ app.post('/api/auth/firebase-login', authRateLimit, (req, res) => {
 
     const emailNorm = email.trim().toLowerCase();
     const configuredAdmin = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
-    let user = db.prepare('SELECT * FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
+    let user = await dbAsync.prepare('SELECT * FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
 
     // Sync Firebase verification flag if explicitly verified
     if (user && email_verified === true && user.email_verified === 0) {
-      db.prepare('UPDATE admin_users SET email_verified = 1, firebase_uid = COALESCE(firebase_uid, ?) WHERE id = ?')
+      dbAsync.prepare('UPDATE admin_users SET email_verified = 1, firebase_uid = COALESCE(firebase_uid, ?) WHERE id = ?')
         .run(uid ? String(uid) : null, user.id);
-      user = db.prepare('SELECT * FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
+      user = await dbAsync.prepare('SELECT * FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
     }
 
     // If not in DB yet, allow only explicit ADMIN_EMAIL env bootstrap
     if (!user && configuredAdmin && configuredAdmin === emailNorm) {
-      db.prepare("INSERT INTO admin_users (email, password_hash, full_name, role, status, email_verified, firebase_uid) VALUES (?, 'firebase_authenticated', 'Executive Administrator', 'Super Admin', 'Approved', ?, ?)")
+      dbAsync.prepare("INSERT INTO admin_users (email, password_hash, full_name, role, status, email_verified, firebase_uid) VALUES (?, 'firebase_authenticated', 'Executive Administrator', 'Super Admin', 'Approved', ?, ?)")
         .run(emailNorm, email_verified === false ? 0 : 1, uid ? String(uid) : null);
-      user = db.prepare('SELECT * FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
+      user = await dbAsync.prepare('SELECT * FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
     }
 
     if (!user) {
@@ -846,9 +880,9 @@ app.post('/api/auth/firebase-login', authRateLimit, (req, res) => {
       permissions: RBAC.getPermissionsForRole(user.role),
       authProvider: 'firebase'
     };
-    const token = createSession(sessionData, !!remember_me);
+    const token = await createSession(sessionData, !!remember_me);
 
-    recordAudit('USER-LOGIN', user.full_name, user.email, user.role, 'FIREBASE_LOGIN', null, 'Active', 'Signed in via Firebase Authentication.');
+    await recordAudit('USER-LOGIN', user.full_name, user.email, user.role, 'FIREBASE_LOGIN', null, 'Active', 'Signed in via Firebase Authentication.');
 
     res.json({
       success: true,
@@ -860,20 +894,20 @@ app.post('/api/auth/firebase-login', authRateLimit, (req, res) => {
   }
 });
 
-app.get('/api/auth/me', authenticate, (req, res) => {
+app.get('/api/auth/me', authenticate, async (req, res) => {
   res.json({ user: req.user });
 });
 
-app.post('/api/auth/logout', authenticate, (req, res) => {
+app.post('/api/auth/logout', authenticate, async (req, res) => {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
-  activeSessions.delete(token);
+  await deleteSessionToken(token);
   res.json({ success: true, message: 'Logged out successfully' });
 });
 
 // Admin Users & Super Admin Approval Workflow
-app.get('/api/admin-users', authenticate, requireRoles('Super Admin'), (req, res) => {
+app.get('/api/admin-users', authenticate, requireRoles('Super Admin'), async (req, res) => {
   try {
-    const list = db.prepare(`
+    const list = await dbAsync.prepare(`
       SELECT u.id, u.email, u.full_name, u.role, u.status, u.email_verified, u.approved_by, u.approved_at, u.created_at,
              i.suggested_role AS invited_role
       FROM admin_users u
@@ -886,17 +920,17 @@ app.get('/api/admin-users', authenticate, requireRoles('Super Admin'), (req, res
   }
 });
 
-app.post('/api/admin-users', authenticate, requireRoles('Super Admin'), (req, res) => {
+app.post('/api/admin-users', authenticate, requireRoles('Super Admin'), async (req, res) => {
   return res.status(403).json({
     error: 'Use the Invitation Code system to onboard new administrators securely.'
   });
 });
 
-app.post('/api/admin-users/:id/approve', authenticate, requirePermission('admin_users.manage'), (req, res) => {
+app.post('/api/admin-users/:id/approve', authenticate, requirePermission('admin_users.manage'), async (req, res) => {
   try {
     const id = req.params.id;
     const { role } = req.body || {};
-    const target = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(id);
+    const target = await dbAsync.prepare('SELECT * FROM admin_users WHERE id = ?').get(id);
     if (!target) return res.status(404).json({ error: 'Administrator record not found.' });
     if (role && !RBAC.isValidRole(role)) {
       return res.status(400).json({ error: 'Invalid role selected.' });
@@ -906,20 +940,20 @@ app.post('/api/admin-users/:id/approve', authenticate, requirePermission('admin_
     }
     const assignedRole = role && RBAC.isValidRole(role) ? role : 'Admin';
 
-    db.prepare(`
+    await dbAsync.prepare(`
       UPDATE admin_users
       SET role = ?, status = 'Approved', approved_by = ?, approved_at = datetime('now', 'localtime')
       WHERE id = ?
     `).run(assignedRole, req.user.email, id);
 
-    recordAudit(`ADM-${id}`, target.full_name, req.user.email, req.user.role, 'ADMIN_APPROVED', target.status, 'Approved', `Approved ${target.email} with role ${assignedRole}.`);
+    await recordAudit(`ADM-${id}`, target.full_name, req.user.email, req.user.role, 'ADMIN_APPROVED', target.status, 'Approved', `Approved ${target.email} with role ${assignedRole}.`);
     res.json({ success: true, message: `Approved ${target.full_name} as ${assignedRole}.` });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/admin-users/:id/role', authenticate, requirePermission('roles.assign'), (req, res) => {
+app.post('/api/admin-users/:id/role', authenticate, requirePermission('roles.assign'), async (req, res) => {
   try {
     const id = Number(req.params.id);
     const { role } = req.body || {};
@@ -932,54 +966,54 @@ app.post('/api/admin-users/:id/role', authenticate, requirePermission('roles.ass
     if (role === 'Super Admin' && req.user.role !== 'Super Admin') {
       return res.status(403).json({ error: 'Only a Super Admin can assign the Super Admin role.' });
     }
-    const target = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(id);
+    const target = await dbAsync.prepare('SELECT * FROM admin_users WHERE id = ?').get(id);
     if (!target) return res.status(404).json({ error: 'Administrator record not found.' });
-    if (target.role === 'Super Admin' && role !== 'Super Admin' && target.status === 'Approved' && countApprovedSuperAdmins() <= 1) {
+    if (target.role === 'Super Admin' && role !== 'Super Admin' && target.status === 'Approved' && await countApprovedSuperAdmins() <= 1) {
       return res.status(409).json({ error: 'Cannot demote the last remaining approved Super Admin account.' });
     }
 
     const prevRole = target.role;
-    db.prepare('UPDATE admin_users SET role = ? WHERE id = ?').run(role, id);
-    revokeUserSessions(id);
-    recordAudit(`ADM-${id}`, target.full_name, req.user.email, req.user.role, 'ADMIN_ROLE_CHANGED', prevRole, role, `Changed role for ${target.email} from ${prevRole} to ${role}.`);
+    await dbAsync.prepare('UPDATE admin_users SET role = ? WHERE id = ?').run(role, id);
+    await revokeUserSessions(id);
+    await recordAudit(`ADM-${id}`, target.full_name, req.user.email, req.user.role, 'ADMIN_ROLE_CHANGED', prevRole, role, `Changed role for ${target.email} from ${prevRole} to ${role}.`);
     res.json({ success: true, message: `Updated role for ${target.full_name} to ${role}.` });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/admin-users/:id/reject', authenticate, requirePermission('admin_users.manage'), (req, res) => {
+app.post('/api/admin-users/:id/reject', authenticate, requirePermission('admin_users.manage'), async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const target = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(id);
+    const target = await dbAsync.prepare('SELECT * FROM admin_users WHERE id = ?').get(id);
     if (!target) return res.status(404).json({ error: 'Administrator record not found.' });
     if (target.id === req.user.id) return res.status(403).json({ error: 'You cannot reject your own active account.' });
-    if (target.role === 'Super Admin' && target.status === 'Approved' && countApprovedSuperAdmins() <= 1) {
+    if (target.role === 'Super Admin' && target.status === 'Approved' && await countApprovedSuperAdmins() <= 1) {
       return res.status(409).json({ error: 'Cannot reject the last remaining approved Super Admin account.' });
     }
 
-    db.prepare("UPDATE admin_users SET status = 'Rejected', role = 'Pending' WHERE id = ?").run(id);
-    revokeUserSessions(target.id);
-    recordAudit(`ADM-${id}`, target.full_name, req.user.email, req.user.role, 'ADMIN_REJECTED', target.status, 'Rejected', `Rejected registration for ${target.email}.`);
+    await dbAsync.prepare("UPDATE admin_users SET status = 'Rejected', role = 'Pending' WHERE id = ?").run(id);
+    await revokeUserSessions(target.id);
+    await recordAudit(`ADM-${id}`, target.full_name, req.user.email, req.user.role, 'ADMIN_REJECTED', target.status, 'Rejected', `Rejected registration for ${target.email}.`);
     res.json({ success: true, message: `Rejected ${target.full_name}.` });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/admin-users/:id/suspend', authenticate, requirePermission('admin_users.manage'), (req, res) => {
+app.post('/api/admin-users/:id/suspend', authenticate, requirePermission('admin_users.manage'), async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const target = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(id);
+    const target = await dbAsync.prepare('SELECT * FROM admin_users WHERE id = ?').get(id);
     if (!target) return res.status(404).json({ error: 'Administrator record not found.' });
     if (target.id === req.user.id) return res.status(403).json({ error: 'You cannot suspend your own active account.' });
-    if (target.role === 'Super Admin' && target.status === 'Approved' && countApprovedSuperAdmins() <= 1) {
+    if (target.role === 'Super Admin' && target.status === 'Approved' && await countApprovedSuperAdmins() <= 1) {
       return res.status(409).json({ error: 'Cannot suspend the last remaining approved Super Admin account.' });
     }
 
-    db.prepare("UPDATE admin_users SET status = 'Suspended' WHERE id = ?").run(id);
-    revokeUserSessions(target.id);
-    recordAudit(`ADM-${id}`, target.full_name, req.user.email, req.user.role, 'ADMIN_SUSPENDED', target.status, 'Suspended', `Suspended ${target.email}.`);
+    await dbAsync.prepare("UPDATE admin_users SET status = 'Suspended' WHERE id = ?").run(id);
+    await revokeUserSessions(target.id);
+    await recordAudit(`ADM-${id}`, target.full_name, req.user.email, req.user.role, 'ADMIN_SUSPENDED', target.status, 'Suspended', `Suspended ${target.email}.`);
     res.json({ success: true, message: `Suspended ${target.full_name}.` });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -994,9 +1028,9 @@ function computeInviteStatus(inv) {
   return 'Active';
 }
 
-app.get('/api/admin-invitations', authenticate, requireRoles('Super Admin'), (req, res) => {
+app.get('/api/admin-invitations', authenticate, requireRoles('Super Admin'), async (req, res) => {
   try {
-    const rows = db.prepare(`
+    const rows = await dbAsync.prepare(`
       SELECT id, code_prefix, intended_email, suggested_role, created_by, expires_at,
              used, used_by_email, used_at, revoked, revoked_by, revoked_at, created_at
       FROM admin_invitations
@@ -1012,14 +1046,14 @@ app.get('/api/admin-invitations', authenticate, requireRoles('Super Admin'), (re
   }
 });
 
-app.post('/api/admin-invitations', authenticate, requireRoles('Super Admin'), (req, res) => {
+app.post('/api/admin-invitations', authenticate, requireRoles('Super Admin'), async (req, res) => {
   try {
     const { intended_email, suggested_role, expires_in_days, expires_in_hours } = req.body || {};
     const emailNorm = String(intended_email || '').trim().toLowerCase();
     if (!emailNorm || !isValidEmail(emailNorm)) {
       return res.status(400).json({ error: 'A valid invited administrator email address is required.' });
     }
-    const existingAdmin = db.prepare('SELECT id, status FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
+    const existingAdmin = await dbAsync.prepare('SELECT id, status FROM admin_users WHERE LOWER(email) = ?').get(emailNorm);
     if (existingAdmin && existingAdmin.status === 'Approved') {
       return res.status(409).json({ error: 'This email address is already an approved administrator account.' });
     }
@@ -1055,7 +1089,7 @@ app.post('/api/admin-invitations', authenticate, requireRoles('Super Admin'), (r
     const expiresAt = new Date(Date.now() + expiryMs).toISOString();
     const createdAtIso = new Date().toISOString();
 
-    const result = db.prepare(`
+    const result = await dbAsync.prepare(`
       INSERT INTO admin_invitations (code_hash, code_prefix, intended_email, suggested_role, created_by, expires_at)
       VALUES (?, ?, ?, ?, ?, ?)
     `).run(
@@ -1067,7 +1101,7 @@ app.post('/api/admin-invitations', authenticate, requireRoles('Super Admin'), (r
       expiresAt
     );
 
-    recordAudit(`INV-${result.lastInsertRowid}`, emailNorm, req.user.email, req.user.role, 'INVITE_CREATED', null, 'Active', `Generated single-use ${roleHint} invitation (${expiryLabel} expiry) for ${emailNorm}.`);
+    await recordAudit(`INV-${result.lastInsertRowid}`, emailNorm, req.user.email, req.user.role, 'INVITE_CREATED', null, 'Active', `Generated single-use ${roleHint} invitation (${expiryLabel} expiry) for ${emailNorm}.`);
 
     res.status(201).json({
       success: true,
@@ -1087,21 +1121,21 @@ app.post('/api/admin-invitations', authenticate, requireRoles('Super Admin'), (r
   }
 });
 
-function handleRevokeInvitation(req, res) {
+async function handleRevokeInvitation(req, res) {
   try {
     const id = req.params.id;
-    const inv = db.prepare('SELECT * FROM admin_invitations WHERE id = ?').get(id);
+    const inv = await dbAsync.prepare('SELECT * FROM admin_invitations WHERE id = ?').get(id);
     if (!inv) return res.status(404).json({ error: 'Invitation not found.' });
     if (inv.used) return res.status(409).json({ error: 'Cannot revoke an invitation that has already been used.' });
     if (inv.revoked) return res.status(409).json({ error: 'This invitation has already been revoked.' });
 
-    db.prepare(`
+    await dbAsync.prepare(`
       UPDATE admin_invitations
       SET revoked = 1, revoked_by = ?, revoked_at = datetime('now', 'localtime')
       WHERE id = ? AND used = 0 AND revoked = 0
     `).run(req.user.email, id);
 
-    recordAudit(`INV-${id}`, inv.intended_email || inv.code_prefix, req.user.email, req.user.role, 'INVITE_REVOKED', 'Active', 'Revoked', `Revoked invitation code ${inv.code_prefix}.`);
+    await recordAudit(`INV-${id}`, inv.intended_email || inv.code_prefix, req.user.email, req.user.role, 'INVITE_REVOKED', 'Active', 'Revoked', `Revoked invitation code ${inv.code_prefix}.`);
     res.json({ success: true, id: Number(id), status: 'Revoked' });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1111,14 +1145,14 @@ function handleRevokeInvitation(req, res) {
 app.post('/api/admin-invitations/:id/revoke', authenticate, requireRoles('Super Admin'), handleRevokeInvitation);
 app.delete('/api/admin-invitations/:id', authenticate, requireRoles('Super Admin'), handleRevokeInvitation);
 
-app.post('/api/admin-users/change-password', authenticate, (req, res) => {
+app.post('/api/admin-users/change-password', authenticate, async (req, res) => {
   try {
     const { current_password, new_password } = req.body;
     if (!current_password || !new_password) {
       return res.status(400).json({ error: 'Both current password and new password are required' });
     }
 
-    const admin = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(req.user.id);
+    const admin = await dbAsync.prepare('SELECT * FROM admin_users WHERE id = ?').get(req.user.id);
     if (!admin || !verifyPassword(current_password, admin.password_hash)) {
       return res.status(400).json({ error: 'Current password does not match' });
     }
@@ -1128,8 +1162,8 @@ app.post('/api/admin-users/change-password', authenticate, (req, res) => {
     }
 
     const hashed = hashPassword(new_password.trim());
-    db.prepare('UPDATE admin_users SET password_hash = ? WHERE id = ?').run(hashed, admin.id);
-    recordAudit('ADMIN-PASS', admin.full_name, req.user.email, req.user.role, 'PASSWORD_UPDATED', null, null, 'Administrator password updated securely.');
+    await dbAsync.prepare('UPDATE admin_users SET password_hash = ? WHERE id = ?').run(hashed, admin.id);
+    await recordAudit('ADMIN-PASS', admin.full_name, req.user.email, req.user.role, 'PASSWORD_UPDATED', null, null, 'Administrator password updated securely.');
 
     res.json({ success: true, message: 'Administrator password updated successfully' });
   } catch (err) {
@@ -1137,12 +1171,12 @@ app.post('/api/admin-users/change-password', authenticate, (req, res) => {
   }
 });
 
-app.put('/api/admin-users/:id', authenticate, requirePermission('admin_users.manage'), (req, res) => {
+app.put('/api/admin-users/:id', authenticate, requirePermission('admin_users.manage'), async (req, res) => {
   try {
     const id = Number(req.params.id);
     const { full_name, email, password, role } = req.body;
 
-    const existing = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM admin_users WHERE id = ?').get(id);
     if (!existing) {
       return res.status(404).json({ error: 'Admin user not found' });
     }
@@ -1158,28 +1192,28 @@ app.put('/api/admin-users/:id', authenticate, requirePermission('admin_users.man
       if (role === 'Super Admin' && req.user.role !== 'Super Admin') {
         return res.status(403).json({ error: 'Only a Super Admin can assign the Super Admin role.' });
       }
-      if (existing.role === 'Super Admin' && existing.status === 'Approved' && countApprovedSuperAdmins() <= 1) {
+      if (existing.role === 'Super Admin' && existing.status === 'Approved' && await countApprovedSuperAdmins() <= 1) {
         return res.status(409).json({ error: 'Cannot demote the last remaining approved Super Admin account.' });
       }
-      db.prepare('UPDATE admin_users SET role = ? WHERE id = ?').run(role, id);
-      revokeUserSessions(id);
-      recordAudit(`ADM-${id}`, existing.full_name, req.user.email, req.user.role, 'ADMIN_ROLE_CHANGED', existing.role, role, `Changed role for ${existing.email} from ${existing.role} to ${role}.`);
+      await dbAsync.prepare('UPDATE admin_users SET role = ? WHERE id = ?').run(role, id);
+      await revokeUserSessions(id);
+      await recordAudit(`ADM-${id}`, existing.full_name, req.user.email, req.user.role, 'ADMIN_ROLE_CHANGED', existing.role, role, `Changed role for ${existing.email} from ${existing.role} to ${role}.`);
     }
 
     if (password && password.trim()) {
       if (password.trim().length < 8) {
         return res.status(400).json({ error: 'Password must be at least 8 characters long' });
       }
-      db.prepare('UPDATE admin_users SET password_hash = ? WHERE id = ?').run(hashPassword(password.trim()), id);
+      await dbAsync.prepare('UPDATE admin_users SET password_hash = ? WHERE id = ?').run(hashPassword(password.trim()), id);
     }
     if (email && email.trim()) {
-      db.prepare('UPDATE admin_users SET email = ? WHERE id = ?').run(email.trim().toLowerCase(), id);
+      await dbAsync.prepare('UPDATE admin_users SET email = ? WHERE id = ?').run(email.trim().toLowerCase(), id);
     }
     if (full_name && full_name.trim()) {
-      db.prepare('UPDATE admin_users SET full_name = ? WHERE id = ?').run(full_name.trim(), id);
+      await dbAsync.prepare('UPDATE admin_users SET full_name = ? WHERE id = ?').run(full_name.trim(), id);
     }
 
-    recordAudit('ADMIN-UPDATE', existing.full_name, req.user.email, req.user.role, 'ADMIN_USER_UPDATED', existing.role, role || existing.role, 'Updated administrator profile.');
+    await recordAudit('ADMIN-UPDATE', existing.full_name, req.user.email, req.user.role, 'ADMIN_USER_UPDATED', existing.role, role || existing.role, 'Updated administrator profile.');
 
     res.json({ success: true, message: 'Administrator details updated successfully' });
   } catch (err) {
@@ -1187,9 +1221,9 @@ app.put('/api/admin-users/:id', authenticate, requirePermission('admin_users.man
   }
 });
 
-app.delete('/api/admin-users/:id', authenticate, requirePermission('admin_users.manage'), (req, res) => {
+app.delete('/api/admin-users/:id', authenticate, requirePermission('admin_users.manage'), async (req, res) => {
   const id = Number(req.params.id);
-  const existing = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(id);
+  const existing = await dbAsync.prepare('SELECT * FROM admin_users WHERE id = ?').get(id);
   if (!existing) return res.status(404).json({ error: 'Admin user not found.' });
   if (id === req.user.id || existing.role === 'Super Admin') {
     return res.status(403).json({ error: 'Super Admin accounts and your own active account are protected against deletion.' });
@@ -1201,7 +1235,7 @@ app.delete('/api/admin-users/:id', authenticate, requirePermission('admin_users.
 // 2. CENTRAL DASHBOARD REAL-TIME STATISTICS
 // ============================================================================
 
-app.get('/api/dashboard/stats', optionalAuthenticate, (req, res) => {
+app.get('/api/dashboard/stats', optionalAuthenticate, async (req, res) => {
   try {
     const memberStats = {
       active: 0,
@@ -1213,7 +1247,7 @@ app.get('/api/dashboard/stats', optionalAuthenticate, (req, res) => {
       total: 0
     };
 
-    const memberRows = db.prepare('SELECT status, COUNT(*) as count FROM members GROUP BY status').all();
+    const memberRows = await dbAsync.prepare('SELECT status, COUNT(*) as count FROM members GROUP BY status').all();
     for (const r of memberRows) {
       if (r.status === 'Active') memberStats.active = r.count;
       else if (r.status === 'Pending Verification') memberStats.pending = r.count;
@@ -1225,7 +1259,7 @@ app.get('/api/dashboard/stats', optionalAuthenticate, (req, res) => {
     memberStats.total = memberStats.active + memberStats.pending + memberStats.deceased + memberStats.resigned + memberStats.expelled + memberStats.historical;
 
     // Donations stats
-    const donRows = db.prepare(`
+    const donRows = await dbAsync.prepare(`
       SELECT status, COUNT(*) as count, COALESCE(SUM(amount), 0) as total_amount
       FROM donations GROUP BY status
     `).all();
@@ -1246,20 +1280,20 @@ app.get('/api/dashboard/stats', optionalAuthenticate, (req, res) => {
     }
 
     // Notices, Photos, Activities, Blood camps
-    const noticeCount = db.prepare("SELECT COUNT(*) as c FROM notices WHERE status = 'Published'").get().c;
-    const totalNoticeCount = db.prepare("SELECT COUNT(*) as c FROM notices").get().c;
-    const photoCount = db.prepare("SELECT COUNT(*) as c FROM gallery_photos WHERE status = 'Published'").get().c;
-    const activityCount = db.prepare("SELECT COUNT(*) as c FROM activities WHERE status = 'Published'").get().c;
-    const campCount = db.prepare("SELECT COUNT(*) as c FROM blood_camps").get().c;
-    const bloodUnits = db.prepare("SELECT COALESCE(SUM(blood_units_collected), 0) as u FROM blood_camps").get().u;
-    const admissionsPending = db.prepare("SELECT COUNT(*) as c FROM admission_applications WHERE status = 'Pending Review'").get().c;
-    const eventsCount = db.prepare("SELECT COUNT(*) as c FROM events WHERE status != 'Draft'").get().c;
-    const upcomingEventsCount = db.prepare("SELECT COUNT(*) as c FROM events WHERE status = 'Upcoming'").get().c;
-    const videosCount = db.prepare("SELECT COUNT(*) as c FROM videos WHERE status = 'Published'").get().c;
-    const contactUnread = db.prepare("SELECT COUNT(*) as c FROM contact_messages WHERE status = 'New'").get().c;
+    const noticeCount = (await dbAsync.prepare("SELECT COUNT(*) as c FROM notices WHERE status = 'Published'").get()).c;
+    const totalNoticeCount = (await dbAsync.prepare("SELECT COUNT(*) as c FROM notices").get()).c;
+    const photoCount = (await dbAsync.prepare("SELECT COUNT(*) as c FROM gallery_photos WHERE status = 'Published'").get()).c;
+    const activityCount = (await dbAsync.prepare("SELECT COUNT(*) as c FROM activities WHERE status = 'Published'").get()).c;
+    const campCount = (await dbAsync.prepare("SELECT COUNT(*) as c FROM blood_camps").get()).c;
+    const bloodUnits = (await dbAsync.prepare("SELECT COALESCE(SUM(blood_units_collected), 0) as u FROM blood_camps").get()).u;
+    const admissionsPending = (await dbAsync.prepare("SELECT COUNT(*) as c FROM admission_applications WHERE status = 'Pending Review'").get()).c;
+    const eventsCount = (await dbAsync.prepare("SELECT COUNT(*) as c FROM events WHERE status != 'Draft'").get()).c;
+    const upcomingEventsCount = (await dbAsync.prepare("SELECT COUNT(*) as c FROM events WHERE status = 'Upcoming'").get()).c;
+    const videosCount = (await dbAsync.prepare("SELECT COUNT(*) as c FROM videos WHERE status = 'Published'").get()).c;
+    const contactUnread = (await dbAsync.prepare("SELECT COUNT(*) as c FROM contact_messages WHERE status = 'New'").get()).c;
 
     // WhatsApp stats
-    const waLog = db.prepare("SELECT COALESCE(SUM(sent_count), 0) as sent, COALESCE(SUM(delivered_count), 0) as delivered, COALESCE(SUM(failed_count), 0) as failed FROM whatsapp_logs").get();
+    const waLog = await dbAsync.prepare("SELECT COALESCE(SUM(sent_count), 0) as sent, COALESCE(SUM(delivered_count), 0) as delivered, COALESCE(SUM(failed_count), 0) as failed FROM whatsapp_logs").get();
 
     // Mask/zero sensitive statistics if caller lacks permission
     const role = req.user ? req.user.role : null;
@@ -1303,10 +1337,10 @@ app.get('/api/dashboard/stats', optionalAuthenticate, (req, res) => {
 });
 
 // Backward compatible member stats endpoint
-app.get('/api/members/stats', (req, res) => {
+app.get('/api/members/stats', async (req, res) => {
   try {
     const stats = { active: 0, pending: 0, deceased: 0, resigned: 0, expelled: 0, historical: 0, total: 0 };
-    const rows = db.prepare('SELECT status, COUNT(*) as count FROM members GROUP BY status').all();
+    const rows = await dbAsync.prepare('SELECT status, COUNT(*) as count FROM members GROUP BY status').all();
     for (const r of rows) {
       if (r.status === 'Active') stats.active = r.count;
       else if (r.status === 'Pending Verification') stats.pending = r.count;
@@ -1327,7 +1361,7 @@ app.get('/api/members/stats', (req, res) => {
 // ============================================================================
 
 // List, search, filter members (Strictly restricted to roles with members.read)
-app.get('/api/members', authenticate, requirePermission('members.read'), (req, res) => {
+app.get('/api/members', authenticate, requirePermission('members.read'), async (req, res) => {
   try {
     const { status, search, category } = req.query;
 
@@ -1351,7 +1385,7 @@ app.get('/api/members', authenticate, requirePermission('members.read'), (req, r
     }
 
     query += ' ORDER BY id DESC';
-    const members = db.prepare(query).all(...params);
+    const members = await dbAsync.prepare(query).all(...params);
     res.json(members);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1359,7 +1393,7 @@ app.get('/api/members', authenticate, requirePermission('members.read'), (req, r
 });
 
 // Export Members CSV (Declared before :id parameter route)
-app.get('/api/members/export-csv', authenticate, requirePermission('members.export'), (req, res) => {
+app.get('/api/members/export-csv', authenticate, requirePermission('members.export'), async (req, res) => {
   try {
     const { status } = req.query;
     let query = 'SELECT * FROM members';
@@ -1369,7 +1403,7 @@ app.get('/api/members/export-csv', authenticate, requirePermission('members.expo
       params.push(status);
     }
     query += ' ORDER BY id ASC';
-    const rows = db.prepare(query).all(...params);
+    const rows = await dbAsync.prepare(query).all(...params);
 
     const headers = [
       'Member ID', 'Full Name', 'Father Name', 'Phone', 'Email',
@@ -1392,10 +1426,10 @@ app.get('/api/members/export-csv', authenticate, requirePermission('members.expo
 });
 
 // Single member details (Strictly restricted to roles with members.read)
-app.get('/api/members/:id', authenticate, requirePermission('members.read'), (req, res) => {
+app.get('/api/members/:id', authenticate, requirePermission('members.read'), async (req, res) => {
   try {
     const id = req.params.id;
-    const member = db.prepare('SELECT * FROM members WHERE id = ? OR member_id = ?').get(id, id);
+    const member = await dbAsync.prepare('SELECT * FROM members WHERE id = ? OR member_id = ?').get(id, id);
     if (!member) {
       return res.status(404).json({ error: 'Member not found' });
     }
@@ -1406,7 +1440,7 @@ app.get('/api/members/:id', authenticate, requirePermission('members.read'), (re
 });
 
 // Public Free Registration for Existing / Former Members
-app.post('/api/members/register-existing', upload.single('photo'), (req, res) => {
+app.post('/api/members/register-existing', upload.single('photo'), async (req, res) => {
   try {
     const full_name = (req.body.full_name || req.body.fullName || '').trim();
     const father_name = (req.body.father_name || req.body.fatherName || '').trim();
@@ -1438,7 +1472,7 @@ app.post('/api/members/register-existing', upload.single('photo'), (req, res) =>
 
     // DUPLICATE RECORD CHECKS
     if (cleanOrigNo) {
-      const dupOrig = db.prepare('SELECT id, member_id, full_name FROM members WHERE original_membership_no = ? OR member_id = ?').get(cleanOrigNo, cleanOrigNo);
+      const dupOrig = await dbAsync.prepare('SELECT id, member_id, full_name FROM members WHERE original_membership_no = ? OR member_id = ?').get(cleanOrigNo, cleanOrigNo);
       if (dupOrig) {
         return res.status(409).json({
           error: `A member record with membership number "${cleanOrigNo}" is already registered (${dupOrig.full_name}). Please contact club administration.`
@@ -1446,7 +1480,7 @@ app.post('/api/members/register-existing', upload.single('photo'), (req, res) =>
       }
     }
 
-    const dupPhone = db.prepare('SELECT id, member_id, full_name FROM members WHERE phone = ?').get(cleanPhone);
+    const dupPhone = await dbAsync.prepare('SELECT id, member_id, full_name FROM members WHERE phone = ?').get(cleanPhone);
     if (dupPhone) {
       return res.status(409).json({
         error: `A member record with mobile number "${cleanPhone}" already exists (${dupPhone.full_name}). Duplicate submissions are prevented.`
@@ -1454,9 +1488,10 @@ app.post('/api/members/register-existing', upload.single('photo'), (req, res) =>
     }
 
     const tempId = 'SS-REG-' + new Date().getFullYear() + '-' + Math.random().toString(36).slice(2, 7).toUpperCase();
-    const photoUrl = req.file ? '/uploads/' + req.file.filename : '';
+    const savedPhoto = req.file ? await MediaStorage.persistUploadedFile(req.file) : null;
+    const photoUrl = savedPhoto ? savedPhoto.url : '';
 
-    const stmt = db.prepare(`
+    const stmt = dbAsync.prepare(`
       INSERT INTO members (
         member_id, full_name, father_name, dob, phone, email,
         present_address, permanent_address, original_membership_no,
@@ -1470,7 +1505,7 @@ app.post('/api/members/register-existing', upload.single('photo'), (req, res) =>
       )
     `);
 
-    stmt.run(
+    await stmt.run(
       tempId,
       full_name.trim(),
       (father_name || '').trim(),
@@ -1489,7 +1524,7 @@ app.post('/api/members/register-existing', upload.single('photo'), (req, res) =>
       whatsapp_consent === '0' || whatsapp_consent === 0 ? 0 : 1
     );
 
-    recordAudit(tempId, full_name.trim(), 'Public Portal', 'Self-Registration', 'MEMBER_SUBMITTED', null, 'Pending Verification', 'Free registration for existing club member submitted. Saved as Pending Verification.');
+    await recordAudit(tempId, full_name.trim(), 'Public Portal', 'Self-Registration', 'MEMBER_SUBMITTED', null, 'Pending Verification', 'Free registration for existing club member submitted. Saved as Pending Verification.');
 
     res.status(201).json({
       success: true,
@@ -1505,7 +1540,7 @@ app.post('/api/members/register-existing', upload.single('photo'), (req, res) =>
 });
 
 // Admin add new member directly
-app.post('/api/members', authenticate, requirePermission('members.write'), upload.single('photo'), (req, res) => {
+app.post('/api/members', authenticate, requirePermission('members.write'), upload.single('photo'), async (req, res) => {
   try {
     const {
       member_id,
@@ -1540,18 +1575,19 @@ app.post('/api/members', authenticate, requirePermission('members.write'), uploa
     const memberStatus = status || 'Active';
     const manualId = (member_id || '').trim().toUpperCase();
     const assignedId = manualId || (memberStatus === 'Active'
-      ? allocateUniqueMemberId(joinYr)
+      ? await allocateUniqueMemberIdAsync(joinYr)
       : ('SS-REG-' + joinYr + '-' + crypto.randomBytes(3).toString('hex').toUpperCase()));
 
-    const existing = db.prepare('SELECT id FROM members WHERE member_id = ? OR phone = ?').get(assignedId, cleanPhone);
+    const existing = await dbAsync.prepare('SELECT id FROM members WHERE member_id = ? OR phone = ?').get(assignedId, cleanPhone);
     if (existing) {
       return res.status(409).json({ error: 'A member with this Member ID or phone number already exists.' });
     }
 
-    const photoUrl = req.file ? '/uploads/' + req.file.filename : '';
+    const savedPhoto = req.file ? await MediaStorage.persistUploadedFile(req.file) : null;
+    const photoUrl = savedPhoto ? savedPhoto.url : '';
     const nowLocal = new Date().toISOString().replace('T', ' ').slice(0, 19);
 
-    const stmt = db.prepare(`
+    const stmt = dbAsync.prepare(`
       INSERT INTO members (
         member_id, full_name, father_name, dob, phone, email,
         present_address, permanent_address, original_membership_no,
@@ -1569,7 +1605,7 @@ app.post('/api/members', authenticate, requirePermission('members.write'), uploa
       )
     `);
 
-    stmt.run(
+    await stmt.run(
       assignedId,
       full_name.trim(),
       father_name || '',
@@ -1596,7 +1632,7 @@ app.post('/api/members', authenticate, requirePermission('members.write'), uploa
       memberStatus === 'Active' ? nowLocal : null
     );
 
-    recordAudit(assignedId, full_name.trim(), req.user.email, req.user.role, 'MEMBER_CREATED', null, memberStatus, `Added directly by administrator as ${memberStatus}.`);
+    await recordAudit(assignedId, full_name.trim(), req.user.email, req.user.role, 'MEMBER_CREATED', null, memberStatus, `Added directly by administrator as ${memberStatus}.`);
 
     res.status(201).json({ success: true, member_id: assignedId });
   } catch (err) {
@@ -1605,10 +1641,10 @@ app.post('/api/members', authenticate, requirePermission('members.write'), uploa
 });
 
 // Admin edit member details
-app.put('/api/members/:id', authenticate, requirePermission('members.write'), (req, res) => {
+app.put('/api/members/:id', authenticate, requirePermission('members.write'), async (req, res) => {
   try {
     const id = req.params.id;
-    const existing = db.prepare('SELECT * FROM members WHERE id = ? OR member_id = ?').get(id, id);
+    const existing = await dbAsync.prepare('SELECT * FROM members WHERE id = ? OR member_id = ?').get(id, id);
     if (!existing) {
       return res.status(404).json({ error: 'Member not found' });
     }
@@ -1644,13 +1680,13 @@ app.put('/api/members/:id', authenticate, requirePermission('members.write'), (r
           error: `Membership ID '${existing.member_id}' is permanent and cannot be modified.`
         });
       }
-      const dupId = db.prepare('SELECT id FROM members WHERE member_id = ? AND id != ?').get(String(member_id).trim(), existing.id);
+      const dupId = await dbAsync.prepare('SELECT id FROM members WHERE member_id = ? AND id != ?').get(String(member_id).trim(), existing.id);
       if (dupId) {
         return res.status(409).json({ error: 'That Membership ID is already assigned to another member.' });
       }
     }
 
-    const stmt = db.prepare(`
+    const stmt = dbAsync.prepare(`
       UPDATE members SET
         full_name = COALESCE(?, full_name),
         father_name = COALESCE(?, father_name),
@@ -1675,7 +1711,7 @@ app.put('/api/members/:id', authenticate, requirePermission('members.write'), (r
       WHERE id = ?
     `);
 
-    stmt.run(
+    await stmt.run(
       full_name || null,
       father_name !== undefined ? father_name : null,
       dob || null,
@@ -1698,7 +1734,7 @@ app.put('/api/members/:id', authenticate, requirePermission('members.write'), (r
       existing.id
     );
 
-    recordAudit(existing.member_id, full_name || existing.full_name, req.user.email, req.user.role, 'MEMBER_UPDATED', existing.status, existing.status, 'Record details updated/corrected by administrator.');
+    await recordAudit(existing.member_id, full_name || existing.full_name, req.user.email, req.user.role, 'MEMBER_UPDATED', existing.status, existing.status, 'Record details updated/corrected by administrator.');
 
     res.json({ success: true, message: 'Member record updated successfully' });
   } catch (err) {
@@ -1707,7 +1743,7 @@ app.put('/api/members/:id', authenticate, requirePermission('members.write'), (r
 });
 
 // Admin change member status with confirmation & audit log
-app.post('/api/members/:id/status', authenticate, requirePermission('members.write'), (req, res) => {
+app.post('/api/members/:id/status', authenticate, requirePermission('members.write'), async (req, res) => {
   try {
     const id = req.params.id;
     const {
@@ -1731,7 +1767,7 @@ app.post('/api/members/:id/status', authenticate, requirePermission('members.wri
       return res.status(400).json({ error: 'Invalid membership status specified: ' + new_status });
     }
 
-    const member = db.prepare('SELECT * FROM members WHERE id = ? OR member_id = ?').get(id, id);
+    const member = await dbAsync.prepare('SELECT * FROM members WHERE id = ? OR member_id = ?').get(id, id);
     if (!member) {
       return res.status(404).json({ error: 'Member not found' });
     }
@@ -1754,17 +1790,17 @@ app.post('/api/members/:id/status', authenticate, requirePermission('members.wri
       // Never overwrite an already-assigned permanent ID!
       if (!member.member_id || member.member_id.startsWith('SS-REG-') || member.member_id.startsWith('TEMP-')) {
         if (assigned_member_id && assigned_member_id.trim()) {
-          const dup = db.prepare('SELECT id FROM members WHERE member_id = ? AND id != ?').get(assigned_member_id.trim(), member.id);
+          const dup = await dbAsync.prepare('SELECT id FROM members WHERE member_id = ? AND id != ?').get(assigned_member_id.trim(), member.id);
           if (dup) return res.status(409).json({ error: 'That Membership ID is already assigned to another member.' });
           finalMemberId = assigned_member_id.trim();
         } else {
-          finalMemberId = allocateUniqueMemberId(member.year_of_joining || new Date().getFullYear());
+          finalMemberId = await allocateUniqueMemberIdAsync(member.year_of_joining || new Date().getFullYear());
         }
         newlyAssigned = true;
       }
     }
 
-    const stmt = db.prepare(`
+    const stmt = dbAsync.prepare(`
       UPDATE members SET
         member_id = ?,
         status = ?,
@@ -1780,7 +1816,7 @@ app.post('/api/members/:id/status', authenticate, requirePermission('members.wri
       WHERE id = ?
     `);
 
-    stmt.run(
+    await stmt.run(
       finalMemberId,
       new_status,
       newlyAssigned ? 1 : 0,
@@ -1795,7 +1831,7 @@ app.post('/api/members/:id/status', authenticate, requirePermission('members.wri
     );
 
     const auditReason = reason_or_notes || `Status transition from ${prevStatus} to ${new_status} confirmed by authorized administrator.`;
-    recordAudit(finalMemberId, member.full_name, req.user.email, req.user.role, 'STATUS_CHANGE', prevStatus, new_status, auditReason);
+    await recordAudit(finalMemberId, member.full_name, req.user.email, req.user.role, 'STATUS_CHANGE', prevStatus, new_status, auditReason);
 
     res.json({
       success: true,
@@ -1810,7 +1846,7 @@ app.post('/api/members/:id/status', authenticate, requirePermission('members.wri
 });
 
 // Bulk CSV Import
-app.post('/api/members/import-bulk', authenticate, requirePermission('members.write'), (req, res) => {
+app.post('/api/members/import-bulk', authenticate, requirePermission('members.write'), async (req, res) => {
   try {
     const { csvData } = req.body;
     if (!csvData || typeof csvData !== 'string') {
@@ -1826,7 +1862,7 @@ app.post('/api/members/import-bulk', authenticate, requirePermission('members.wr
     let skipped = 0;
     const errors = [];
 
-    const insertStmt = db.prepare(`
+    const insertStmt = dbAsync.prepare(`
       INSERT INTO members (
         member_id, full_name, father_name, phone, present_address,
         original_membership_no, year_of_joining, category, status, notes
@@ -1849,7 +1885,7 @@ app.post('/api/members/import-bulk', authenticate, requirePermission('members.wr
       const cleanPhone = phone.replace(/[^0-9]/g, '');
       const cleanOrig = origNo || null;
 
-      const dup = db.prepare('SELECT id FROM members WHERE phone = ? OR (original_membership_no IS NOT NULL AND original_membership_no = ?)').get(cleanPhone, cleanOrig);
+      const dup = await dbAsync.prepare('SELECT id FROM members WHERE phone = ? OR (original_membership_no IS NOT NULL AND original_membership_no = ?)').get(cleanPhone, cleanOrig);
       if (dup) {
         skipped++;
         continue;
@@ -1857,14 +1893,14 @@ app.post('/api/members/import-bulk', authenticate, requirePermission('members.wr
 
       const joinYear = parseInt(year, 10) || new Date().getFullYear();
       const memStatus = status && ['Active', 'Pending Verification', 'Deceased', 'Resigned', 'Expelled', 'Historical / Inactive'].includes(status) ? status : 'Active';
-      const genId = cleanOrig || (memStatus === 'Active' ? allocateUniqueMemberId(joinYear) : ('SS-REG-' + joinYear + '-' + crypto.randomBytes(3).toString('hex').toUpperCase()));
-      const dupId = db.prepare('SELECT id FROM members WHERE member_id = ?').get(genId);
+      const genId = cleanOrig || (memStatus === 'Active' ? await allocateUniqueMemberIdAsync(joinYear) : ('SS-REG-' + joinYear + '-' + crypto.randomBytes(3).toString('hex').toUpperCase()));
+      const dupId = await dbAsync.prepare('SELECT id FROM members WHERE member_id = ?').get(genId);
       if (dupId) {
         skipped++;
         continue;
       }
 
-      insertStmt.run(
+      await insertStmt.run(
         genId,
         fullName,
         fatherName || '',
@@ -1879,7 +1915,7 @@ app.post('/api/members/import-bulk', authenticate, requirePermission('members.wr
       imported++;
     }
 
-    recordAudit('BULK-IMPORT', `${imported} Members`, req.user.email, req.user.role, 'BULK_IMPORT', null, 'Imported', `Bulk import processed. ${imported} records added, ${skipped} skipped duplicates.`);
+    await recordAudit('BULK-IMPORT', `${imported} Members`, req.user.email, req.user.role, 'BULK_IMPORT', null, 'Imported', `Bulk import processed. ${imported} records added, ${skipped} skipped duplicates.`);
 
     res.json({ success: true, imported, skipped, errors });
   } catch (err) {
@@ -1887,7 +1923,7 @@ app.post('/api/members/import-bulk', authenticate, requirePermission('members.wr
   }
 });
 
-app.delete('/api/members/:id', authenticate, requirePermission('members.delete'), (req, res) => {
+app.delete('/api/members/:id', authenticate, requirePermission('members.delete'), async (req, res) => {
   res.status(400).json({ error: 'Direct deletion of members is disabled for constitutional integrity. Please use status transition (Resigned, Expelled, Deceased).' });
 });
 
@@ -1897,7 +1933,7 @@ app.delete('/api/members/:id', authenticate, requirePermission('members.delete')
 // 4. COMMUNITY & SOCIAL WELFARE ACTIVITIES (SECTION 5)
 // ============================================================================
 
-app.get('/api/activities', optionalAuthenticate, (req, res) => {
+app.get('/api/activities', optionalAuthenticate, async (req, res) => {
   try {
     const isAdmin = !!req.user;
     let query = 'SELECT * FROM activities';
@@ -1905,14 +1941,14 @@ app.get('/api/activities', optionalAuthenticate, (req, res) => {
       query += " WHERE status = 'Published'";
     }
     query += ' ORDER BY display_order ASC, id ASC';
-    const list = db.prepare(query).all();
+    const list = await dbAsync.prepare(query).all();
     res.json(list);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/activities', authenticate, requirePermission('activities.write', 'activities.draft'), (req, res) => {
+app.post('/api/activities', authenticate, requirePermission('activities.write', 'activities.draft'), async (req, res) => {
   try {
     const { title, slug, category, description, date, location, cover_photo, gallery_photos, status } = req.body;
     if (!title || !category || !description) {
@@ -1925,12 +1961,12 @@ app.post('/api/activities', authenticate, requirePermission('activities.write', 
     const finalStatus = canPublish ? (status || 'Published') : 'Draft';
 
     const genSlug = (slug || title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')) + '-' + Date.now();
-    const stmt = db.prepare(`
+    const stmt = dbAsync.prepare(`
       INSERT INTO activities (title, slug, category, description, date, location, cover_photo, gallery_photos, status, display_order)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(display_order), 0) + 1 FROM activities))
     `);
 
-    const result = stmt.run(
+    const result = await stmt.run(
       title.trim(),
       genSlug,
       category.trim(),
@@ -1942,7 +1978,7 @@ app.post('/api/activities', authenticate, requirePermission('activities.write', 
       finalStatus
     );
 
-    recordAudit('ACTIVITY-CREATE', title.trim(), req.user.email, req.user.role, canPublish ? 'ACTIVITY_CREATED' : 'CONTENT_DRAFT_SAVED', null, finalStatus, `Created community activity in category ${category}.`);
+    await recordAudit('ACTIVITY-CREATE', title.trim(), req.user.email, req.user.role, canPublish ? 'ACTIVITY_CREATED' : 'CONTENT_DRAFT_SAVED', null, finalStatus, `Created community activity in category ${category}.`);
 
     res.status(201).json({ success: true, id: result.lastInsertRowid, status: finalStatus });
   } catch (err) {
@@ -1950,12 +1986,12 @@ app.post('/api/activities', authenticate, requirePermission('activities.write', 
   }
 });
 
-app.put('/api/activities/:id', authenticate, requirePermission('activities.write', 'activities.draft'), (req, res) => {
+app.put('/api/activities/:id', authenticate, requirePermission('activities.write', 'activities.draft'), async (req, res) => {
   try {
     const id = req.params.id;
     const { title, category, description, date, location, cover_photo, gallery_photos, status, display_order } = req.body;
 
-    const existing = db.prepare('SELECT * FROM activities WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM activities WHERE id = ?').get(id);
     if (!existing) {
       return res.status(404).json({ error: 'Activity not found' });
     }
@@ -1963,7 +1999,7 @@ app.put('/api/activities/:id', authenticate, requirePermission('activities.write
       return res.status(403).json({ code: 'PUBLISH_DENIED', error: 'Editors cannot publish content without authorized approval.' });
     }
 
-    const stmt = db.prepare(`
+    const stmt = dbAsync.prepare(`
       UPDATE activities SET
         title = COALESCE(?, title),
         category = COALESCE(?, category),
@@ -1978,7 +2014,7 @@ app.put('/api/activities/:id', authenticate, requirePermission('activities.write
       WHERE id = ?
     `);
 
-    stmt.run(
+    await stmt.run(
       title || null,
       category || null,
       description || null,
@@ -1991,7 +2027,7 @@ app.put('/api/activities/:id', authenticate, requirePermission('activities.write
       id
     );
 
-    recordAudit('ACTIVITY-UPDATE', title || existing.title, req.user.email, req.user.role, 'ACTIVITY_UPDATED', existing.status, status || existing.status, 'Updated activity details.');
+    await recordAudit('ACTIVITY-UPDATE', title || existing.title, req.user.email, req.user.role, 'ACTIVITY_UPDATED', existing.status, status || existing.status, 'Updated activity details.');
 
     res.json({ success: true, message: 'Activity updated successfully' });
   } catch (err) {
@@ -1999,16 +2035,16 @@ app.put('/api/activities/:id', authenticate, requirePermission('activities.write
   }
 });
 
-app.delete('/api/activities/:id', authenticate, requirePermission('activities.delete'), (req, res) => {
+app.delete('/api/activities/:id', authenticate, requirePermission('activities.delete'), async (req, res) => {
   try {
     const id = req.params.id;
-    const existing = db.prepare('SELECT * FROM activities WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM activities WHERE id = ?').get(id);
     if (!existing) {
       return res.status(404).json({ error: 'Activity not found' });
     }
 
-    db.prepare('DELETE FROM activities WHERE id = ?').run(id);
-    recordAudit('ACTIVITY-DELETE', existing.title, req.user.email, req.user.role, 'ACTIVITY_DELETED', existing.status, 'Deleted', 'Removed community activity record.');
+    await dbAsync.prepare('DELETE FROM activities WHERE id = ?').run(id);
+    await recordAudit('ACTIVITY-DELETE', existing.title, req.user.email, req.user.role, 'ACTIVITY_DELETED', existing.status, 'Deleted', 'Removed community activity record.');
 
     res.json({ success: true, message: 'Activity deleted successfully' });
   } catch (err) {
@@ -2020,19 +2056,19 @@ app.delete('/api/activities/:id', authenticate, requirePermission('activities.de
 // 5. MEGA BLOOD DONATION CAMP (SECTION 6)
 // ============================================================================
 
-app.get('/api/blood-camps', (req, res) => {
+app.get('/api/blood-camps', async (req, res) => {
   try {
-    const camps = db.prepare('SELECT * FROM blood_camps ORDER BY camp_date DESC').all();
+    const camps = await dbAsync.prepare('SELECT * FROM blood_camps ORDER BY camp_date DESC').all();
     res.json(camps);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.get('/api/blood-camps/:id', (req, res) => {
+app.get('/api/blood-camps/:id', async (req, res) => {
   try {
     const id = req.params.id;
-    const camp = db.prepare('SELECT * FROM blood_camps WHERE id = ?').get(id);
+    const camp = await dbAsync.prepare('SELECT * FROM blood_camps WHERE id = ?').get(id);
     if (!camp) return res.status(404).json({ error: 'Camp not found' });
     res.json(camp);
   } catch (err) {
@@ -2040,19 +2076,19 @@ app.get('/api/blood-camps/:id', (req, res) => {
   }
 });
 
-app.post('/api/blood-camps', authenticate, requirePermission('blood_camps.write'), (req, res) => {
+app.post('/api/blood-camps', authenticate, requirePermission('blood_camps.write'), async (req, res) => {
   try {
     const { title, camp_date, location, organizer_info, description, cover_photo, photos, donors_count, blood_units_collected, status, summary_notes } = req.body;
     if (!title || !camp_date || !location) {
       return res.status(400).json({ error: 'Camp title, date, and location are required' });
     }
 
-    const stmt = db.prepare(`
+    const stmt = dbAsync.prepare(`
       INSERT INTO blood_camps (title, camp_date, location, organizer_info, description, cover_photo, photos, donors_count, blood_units_collected, status, summary_notes)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
-    const result = stmt.run(
+    const result = await stmt.run(
       title.trim(),
       camp_date,
       location.trim(),
@@ -2066,7 +2102,7 @@ app.post('/api/blood-camps', authenticate, requirePermission('blood_camps.write'
       summary_notes || ''
     );
 
-    recordAudit('BLOOD-CAMP-CREATE', title.trim(), req.user.email, req.user.role, 'BLOOD_CAMP_CREATED', null, status || 'Published', `Created Mega Blood Donation Camp record for ${camp_date}.`);
+    await recordAudit('BLOOD-CAMP-CREATE', title.trim(), req.user.email, req.user.role, 'BLOOD_CAMP_CREATED', null, status || 'Published', `Created Mega Blood Donation Camp record for ${camp_date}.`);
 
     res.status(201).json({ success: true, id: result.lastInsertRowid });
   } catch (err) {
@@ -2074,15 +2110,15 @@ app.post('/api/blood-camps', authenticate, requirePermission('blood_camps.write'
   }
 });
 
-app.put('/api/blood-camps/:id', authenticate, requirePermission('blood_camps.write'), (req, res) => {
+app.put('/api/blood-camps/:id', authenticate, requirePermission('blood_camps.write'), async (req, res) => {
   try {
     const id = req.params.id;
     const { title, camp_date, location, organizer_info, description, cover_photo, photos, donors_count, blood_units_collected, status, summary_notes } = req.body;
 
-    const existing = db.prepare('SELECT * FROM blood_camps WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM blood_camps WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Camp not found' });
 
-    const stmt = db.prepare(`
+    const stmt = dbAsync.prepare(`
       UPDATE blood_camps SET
         title = COALESCE(?, title),
         camp_date = COALESCE(?, camp_date),
@@ -2099,7 +2135,7 @@ app.put('/api/blood-camps/:id', authenticate, requirePermission('blood_camps.wri
       WHERE id = ?
     `);
 
-    stmt.run(
+    await stmt.run(
       title || null,
       camp_date || null,
       location || null,
@@ -2114,7 +2150,7 @@ app.put('/api/blood-camps/:id', authenticate, requirePermission('blood_camps.wri
       id
     );
 
-    recordAudit('BLOOD-CAMP-UPDATE', title || existing.title, req.user.email, req.user.role, 'BLOOD_CAMP_UPDATED', existing.status, status || existing.status, 'Updated blood camp information/results.');
+    await recordAudit('BLOOD-CAMP-UPDATE', title || existing.title, req.user.email, req.user.role, 'BLOOD_CAMP_UPDATED', existing.status, status || existing.status, 'Updated blood camp information/results.');
 
     res.json({ success: true, message: 'Blood donation camp updated successfully' });
   } catch (err) {
@@ -2122,14 +2158,14 @@ app.put('/api/blood-camps/:id', authenticate, requirePermission('blood_camps.wri
   }
 });
 
-app.delete('/api/blood-camps/:id', authenticate, requirePermission('blood_camps.delete'), (req, res) => {
+app.delete('/api/blood-camps/:id', authenticate, requirePermission('blood_camps.delete'), async (req, res) => {
   try {
     const id = req.params.id;
-    const existing = db.prepare('SELECT * FROM blood_camps WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM blood_camps WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Camp not found' });
 
-    db.prepare('DELETE FROM blood_camps WHERE id = ?').run(id);
-    recordAudit('BLOOD-CAMP-DELETE', existing.title, req.user.email, req.user.role, 'BLOOD_CAMP_DELETED', existing.status, 'Deleted', 'Removed blood donation camp record.');
+    await dbAsync.prepare('DELETE FROM blood_camps WHERE id = ?').run(id);
+    await recordAudit('BLOOD-CAMP-DELETE', existing.title, req.user.email, req.user.role, 'BLOOD_CAMP_DELETED', existing.status, 'Deleted', 'Removed blood donation camp record.');
 
     res.json({ success: true, message: 'Camp removed' });
   } catch (err) {
@@ -2138,7 +2174,7 @@ app.delete('/api/blood-camps/:id', authenticate, requirePermission('blood_camps.
 });
 
 // Confidential Blood Donor Coordination (Kept separate from club membership)
-app.get('/api/blood-donors', authenticate, requirePermission('blood_donors.read'), (req, res) => {
+app.get('/api/blood-donors', authenticate, requirePermission('blood_donors.read'), async (req, res) => {
   try {
     const { camp_id } = req.query;
     let query = 'SELECT * FROM blood_donors';
@@ -2148,14 +2184,14 @@ app.get('/api/blood-donors', authenticate, requirePermission('blood_donors.read'
       params.push(camp_id);
     }
     query += ' ORDER BY id DESC';
-    const donors = db.prepare(query).all(...params);
+    const donors = await dbAsync.prepare(query).all(...params);
     res.json(donors);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/blood-donors/register', (req, res) => {
+app.post('/api/blood-donors/register', async (req, res) => {
   try {
     const { camp_id, donor_name, blood_group, phone, email, dob, last_donation_date, medical_notes } = req.body;
     if (!donor_name || !blood_group || !phone) {
@@ -2163,12 +2199,12 @@ app.post('/api/blood-donors/register', (req, res) => {
     }
 
     const cleanPhone = phone.trim().replace(/[^0-9]/g, '');
-    const stmt = db.prepare(`
+    const stmt = dbAsync.prepare(`
       INSERT INTO blood_donors (camp_id, donor_name, blood_group, phone, email, dob, last_donation_date, medical_notes, consent_given, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'Registered')
     `);
 
-    const result = stmt.run(
+    const result = await stmt.run(
       camp_id ? parseInt(camp_id, 10) : null,
       donor_name.trim(),
       blood_group.trim().toUpperCase(),
@@ -2193,7 +2229,7 @@ app.post('/api/blood-donors/register', (req, res) => {
 // 6. ONLINE CLUB DONATIONS (SECTION 7)
 // ============================================================================
 
-app.get('/api/donations', authenticate, requirePermission('donations.read'), (req, res) => {
+app.get('/api/donations', authenticate, requirePermission('donations.read'), async (req, res) => {
   try {
     const { status, search, from, to } = req.query;
     let query = 'SELECT * FROM donations WHERE 1=1';
@@ -2224,7 +2260,7 @@ app.get('/api/donations', authenticate, requirePermission('donations.read'), (re
     }
 
     query += ' ORDER BY id DESC';
-    const list = db.prepare(query).all(...params);
+    const list = await dbAsync.prepare(query).all(...params);
     res.json(list);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -2232,19 +2268,20 @@ app.get('/api/donations', authenticate, requirePermission('donations.read'), (re
 });
 
 // Public donation payment proof upload (rate-limited, strict image/PDF allowlist via multer)
-app.post('/api/donations/upload-proof', formRateLimit, upload.single('paymentProof'), (req, res) => {
+app.post('/api/donations/upload-proof', formRateLimit, upload.single('paymentProof'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'Please select a payment screenshot or PDF receipt.' });
-    res.status(201).json({ success: true, url: '/uploads/' + req.file.filename, filename: req.file.filename });
+    const savedProof = await MediaStorage.persistUploadedFile(req.file);
+    res.status(201).json({ success: true, url: savedProof.url, filename: savedProof.filename });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
 // Public voluntary donor submission (never auto-verifies from screenshots!)
-app.post('/api/donations/submit', formRateLimit, (req, res) => {
+app.post('/api/donations/submit', formRateLimit, async (req, res) => {
   try {
-    const enabledRow = db.prepare("SELECT value FROM website_settings WHERE key = 'donation_enabled'").get();
+    const enabledRow = await dbAsync.prepare("SELECT value FROM website_settings WHERE key = 'donation_enabled'").get();
     if (enabledRow && enabledRow.value === '0') {
       return res.status(403).json({ error: 'Online donations are currently disabled by the club administration.' });
     }
@@ -2272,7 +2309,7 @@ app.post('/api/donations/submit', formRateLimit, (req, res) => {
 
     const cleanTx = (transaction_id || '').trim();
     if (cleanTx && cleanTx.toUpperCase() !== 'N/A' && cleanTx.length >= 4) {
-      const existing = db.prepare('SELECT id, receipt_no, status, created_at FROM donations WHERE LOWER(transaction_id) = ?').get(cleanTx.toLowerCase());
+      const existing = await dbAsync.prepare('SELECT id, receipt_no, status, created_at FROM donations WHERE LOWER(transaction_id) = ?').get(cleanTx.toLowerCase());
       if (existing) {
         return res.status(409).json({
           error: `A submission with transaction reference '${cleanTx}' is already recorded (Receipt: ${existing.receipt_no}, Status: ${existing.status}). Duplicate transaction references are not allowed.`
@@ -2282,7 +2319,7 @@ app.post('/api/donations/submit', formRateLimit, (req, res) => {
 
     const receiptNo = 'SS-DON-' + new Date().getFullYear() + '-' + crypto.randomBytes(2).toString('hex').toUpperCase();
 
-    db.prepare(`
+    await dbAsync.prepare(`
       INSERT INTO donations (receipt_no, donor_name, donor_phone, donor_email, amount, purpose, payment_method, payment_proof_url, transaction_id, status, notes)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)
     `).run(
@@ -2298,7 +2335,7 @@ app.post('/api/donations/submit', formRateLimit, (req, res) => {
       notes || 'Submitted via Online Donation Page'
     );
 
-    recordAudit(receiptNo, donor_name.trim(), 'Public Portal', 'Donor Submission', 'DONATION_SUBMITTED', null, 'Pending', `Voluntary contribution of ₹${numAmount} submitted via ${payment_method || 'UPI'}. Awaiting manual verification.`);
+    await recordAudit(receiptNo, donor_name.trim(), 'Public Portal', 'Donor Submission', 'DONATION_SUBMITTED', null, 'Pending', `Voluntary contribution of ₹${numAmount} submitted via ${payment_method || 'UPI'}. Awaiting manual verification.`);
 
     res.status(201).json({
       success: true,
@@ -2313,14 +2350,14 @@ app.post('/api/donations/submit', formRateLimit, (req, res) => {
 });
 
 // Admin verify donation receipt
-app.post('/api/donations/:id/verify', authenticate, requirePermission('donations.write'), (req, res) => {
+app.post('/api/donations/:id/verify', authenticate, requirePermission('donations.write'), async (req, res) => {
   try {
     const id = req.params.id;
-    const existing = db.prepare('SELECT * FROM donations WHERE id = ? OR receipt_no = ?').get(id, id);
+    const existing = await dbAsync.prepare('SELECT * FROM donations WHERE id = ? OR receipt_no = ?').get(id, id);
     if (!existing) return res.status(404).json({ error: 'Donation record not found' });
 
     const now = new Date().toISOString().replace('T', ' ').substring(0, 19);
-    db.prepare(`
+    await dbAsync.prepare(`
       UPDATE donations SET
         status = 'Verified',
         verified_by = ?,
@@ -2328,7 +2365,7 @@ app.post('/api/donations/:id/verify', authenticate, requirePermission('donations
       WHERE id = ?
     `).run(req.user.email, now, existing.id);
 
-    recordAudit(existing.receipt_no, existing.donor_name, req.user.email, req.user.role, 'DONATION_VERIFIED', existing.status, 'Verified', `Verified receipt of ₹${existing.amount}. Receipt ready.`);
+    await recordAudit(existing.receipt_no, existing.donor_name, req.user.email, req.user.role, 'DONATION_VERIFIED', existing.status, 'Verified', `Verified receipt of ₹${existing.amount}. Receipt ready.`);
 
     res.json({
       success: true,
@@ -2342,14 +2379,14 @@ app.post('/api/donations/:id/verify', authenticate, requirePermission('donations
 });
 
 // Admin reject donation
-app.post('/api/donations/:id/reject', authenticate, requirePermission('donations.write'), (req, res) => {
+app.post('/api/donations/:id/reject', authenticate, requirePermission('donations.write'), async (req, res) => {
   try {
     const id = req.params.id;
     const { notes } = req.body || {};
-    const existing = db.prepare('SELECT * FROM donations WHERE id = ? OR receipt_no = ?').get(id, id);
+    const existing = await dbAsync.prepare('SELECT * FROM donations WHERE id = ? OR receipt_no = ?').get(id, id);
     if (!existing) return res.status(404).json({ error: 'Donation record not found' });
     const now = new Date().toISOString().replace('T', ' ').substring(0, 19);
-    db.prepare(`
+    await dbAsync.prepare(`
       UPDATE donations SET
         status = 'Rejected',
         verified_by = ?,
@@ -2358,7 +2395,7 @@ app.post('/api/donations/:id/reject', authenticate, requirePermission('donations
       WHERE id = ?
     `).run(req.user.email, now, notes ? String(notes).trim() : null, existing.id);
 
-    recordAudit(existing.receipt_no, existing.donor_name, req.user.email, req.user.role, 'DONATION_REJECTED', existing.status, 'Rejected', notes || 'Donation rejected during verification.');
+    await recordAudit(existing.receipt_no, existing.donor_name, req.user.email, req.user.role, 'DONATION_REJECTED', existing.status, 'Rejected', notes || 'Donation rejected during verification.');
     res.json({ success: true, message: `Donation ${existing.receipt_no} rejected.`, status: 'Rejected' });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -2366,23 +2403,23 @@ app.post('/api/donations/:id/reject', authenticate, requirePermission('donations
 });
 
 // Admin update donation status
-app.post('/api/donations/:id/status', authenticate, requirePermission('donations.write'), (req, res) => {
+app.post('/api/donations/:id/status', authenticate, requirePermission('donations.write'), async (req, res) => {
   try {
     const id = req.params.id;
     const { status, notes } = req.body || {};
     const valid = ['Pending', 'Pending Verification', 'Verified', 'Rejected', 'Failed', 'Refunded'];
     if (!valid.includes(status)) return res.status(400).json({ error: 'Invalid donation status' });
 
-    const existing = db.prepare('SELECT * FROM donations WHERE id = ? OR receipt_no = ?').get(id, id);
+    const existing = await dbAsync.prepare('SELECT * FROM donations WHERE id = ? OR receipt_no = ?').get(id, id);
     if (!existing) return res.status(404).json({ error: 'Donation not found' });
 
     const now = new Date().toISOString().replace('T', ' ').substring(0, 19);
     if (status === 'Verified' || status === 'Rejected') {
-      db.prepare('UPDATE donations SET status = ?, verified_by = ?, verified_at = ?, notes = COALESCE(?, notes) WHERE id = ?').run(status, req.user.email, now, notes || null, existing.id);
+      await dbAsync.prepare('UPDATE donations SET status = ?, verified_by = ?, verified_at = ?, notes = COALESCE(?, notes) WHERE id = ?').run(status, req.user.email, now, notes || null, existing.id);
     } else {
-      db.prepare('UPDATE donations SET status = ?, notes = COALESCE(?, notes) WHERE id = ?').run(status, notes || null, existing.id);
+      await dbAsync.prepare('UPDATE donations SET status = ?, notes = COALESCE(?, notes) WHERE id = ?').run(status, notes || null, existing.id);
     }
-    recordAudit(existing.receipt_no, existing.donor_name, req.user.email, req.user.role, 'DONATION_STATUS_CHANGE', existing.status, status, notes || `Status changed to ${status}`);
+    await recordAudit(existing.receipt_no, existing.donor_name, req.user.email, req.user.role, 'DONATION_STATUS_CHANGE', existing.status, status, notes || `Status changed to ${status}`);
 
     res.json({ success: true, message: `Donation status updated to ${status}` });
   } catch (err) {
@@ -2391,9 +2428,9 @@ app.post('/api/donations/:id/status', authenticate, requirePermission('donations
 });
 
 // Export donations to CSV
-app.get('/api/donations/export-csv', authenticate, requirePermission('donations.export'), (req, res) => {
+app.get('/api/donations/export-csv', authenticate, requirePermission('donations.export'), async (req, res) => {
   try {
-    const rows = db.prepare('SELECT * FROM donations ORDER BY id DESC').all();
+    const rows = await dbAsync.prepare('SELECT * FROM donations ORDER BY id DESC').all();
     const headers = ['Receipt No', 'Donor Name', 'Phone', 'Email', 'Amount (INR)', 'Purpose', 'Payment Method', 'Transaction ID', 'Status', 'Verified By', 'Verified At', 'Date'];
     const fields = ['receipt_no', 'donor_name', 'donor_phone', 'donor_email', 'amount', 'purpose', 'payment_method', 'transaction_id', 'status', 'verified_by', 'verified_at', 'created_at'];
 
@@ -2410,7 +2447,7 @@ app.get('/api/donations/export-csv', authenticate, requirePermission('donations.
 // 7. NOTICE BOARD (SECTION 8)
 // ============================================================================
 
-app.get('/api/notices', optionalAuthenticate, (req, res) => {
+app.get('/api/notices', optionalAuthenticate, async (req, res) => {
   try {
     const isAdmin = !!req.user;
     let query = 'SELECT * FROM notices';
@@ -2418,14 +2455,14 @@ app.get('/api/notices', optionalAuthenticate, (req, res) => {
       query += " WHERE status = 'Published'";
     }
     query += ' ORDER BY is_pinned DESC, publication_date DESC, id DESC';
-    const list = db.prepare(query).all();
+    const list = await dbAsync.prepare(query).all();
     res.json(list);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/notices', authenticate, requirePermission('notices.write', 'notices.draft'), (req, res) => {
+app.post('/api/notices', authenticate, requirePermission('notices.write', 'notices.draft'), async (req, res) => {
   try {
     const { title, category, description, publication_date, event_date, attachment_url, is_pinned, show_on_homepage, status } = req.body;
     if (!title || !description) {
@@ -2440,12 +2477,12 @@ app.post('/api/notices', authenticate, requirePermission('notices.write', 'notic
     const pubDate = publication_date || new Date().toISOString().split('T')[0];
     const noticeNo = 'SS-NOT-' + new Date().getFullYear() + '-' + Math.floor(100 + Math.random() * 900);
 
-    const stmt = db.prepare(`
+    const stmt = dbAsync.prepare(`
       INSERT INTO notices (notice_no, title, category, description, publication_date, event_date, attachment_url, is_pinned, show_on_homepage, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
-    const result = stmt.run(
+    const result = await stmt.run(
       noticeNo,
       title.trim(),
       category || 'General',
@@ -2458,7 +2495,7 @@ app.post('/api/notices', authenticate, requirePermission('notices.write', 'notic
       finalStatus
     );
 
-    recordAudit(noticeNo, title.trim(), req.user.email, req.user.role, canPublish ? 'NOTICE_CREATED' : 'CONTENT_DRAFT_SAVED', null, finalStatus, `Created club notice: "${title.trim()}".`);
+    await recordAudit(noticeNo, title.trim(), req.user.email, req.user.role, canPublish ? 'NOTICE_CREATED' : 'CONTENT_DRAFT_SAVED', null, finalStatus, `Created club notice: "${title.trim()}".`);
 
     res.status(201).json({ success: true, id: result.lastInsertRowid, notice_no: noticeNo, status: finalStatus });
   } catch (err) {
@@ -2466,18 +2503,18 @@ app.post('/api/notices', authenticate, requirePermission('notices.write', 'notic
   }
 });
 
-app.put('/api/notices/:id', authenticate, requirePermission('notices.write', 'notices.draft'), (req, res) => {
+app.put('/api/notices/:id', authenticate, requirePermission('notices.write', 'notices.draft'), async (req, res) => {
   try {
     const id = req.params.id;
     const { title, category, description, publication_date, event_date, attachment_url, is_pinned, show_on_homepage, status } = req.body;
 
-    const existing = db.prepare('SELECT * FROM notices WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM notices WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Notice not found' });
     if (!RBAC.hasPermission(req.user.role, 'notices.publish') && status && status !== 'Draft') {
       return res.status(403).json({ code: 'PUBLISH_DENIED', error: 'Editors cannot publish notices without authorized approval.' });
     }
 
-    const stmt = db.prepare(`
+    const stmt = dbAsync.prepare(`
       UPDATE notices SET
         title = COALESCE(?, title),
         category = COALESCE(?, category),
@@ -2492,7 +2529,7 @@ app.put('/api/notices/:id', authenticate, requirePermission('notices.write', 'no
       WHERE id = ?
     `);
 
-    stmt.run(
+    await stmt.run(
       title || null,
       category || null,
       description || null,
@@ -2505,7 +2542,7 @@ app.put('/api/notices/:id', authenticate, requirePermission('notices.write', 'no
       id
     );
 
-    recordAudit(existing.notice_no, title || existing.title, req.user.email, req.user.role, 'NOTICE_UPDATED', existing.status, status || existing.status, 'Updated notice details.');
+    await recordAudit(existing.notice_no, title || existing.title, req.user.email, req.user.role, 'NOTICE_UPDATED', existing.status, status || existing.status, 'Updated notice details.');
 
     res.json({ success: true, message: 'Notice updated successfully' });
   } catch (err) {
@@ -2513,14 +2550,14 @@ app.put('/api/notices/:id', authenticate, requirePermission('notices.write', 'no
   }
 });
 
-app.delete('/api/notices/:id', authenticate, requirePermission('notices.delete'), (req, res) => {
+app.delete('/api/notices/:id', authenticate, requirePermission('notices.delete'), async (req, res) => {
   try {
     const id = req.params.id;
-    const existing = db.prepare('SELECT * FROM notices WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM notices WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Notice not found' });
 
-    db.prepare('DELETE FROM notices WHERE id = ?').run(id);
-    recordAudit(existing.notice_no, existing.title, req.user.email, req.user.role, 'NOTICE_DELETED', existing.status, 'Deleted', 'Removed notice.');
+    await dbAsync.prepare('DELETE FROM notices WHERE id = ?').run(id);
+    await recordAudit(existing.notice_no, existing.title, req.user.email, req.user.role, 'NOTICE_DELETED', existing.status, 'Deleted', 'Removed notice.');
 
     res.json({ success: true, message: 'Notice deleted' });
   } catch (err) {
@@ -2532,9 +2569,9 @@ app.delete('/api/notices/:id', authenticate, requirePermission('notices.delete')
 // 8. WHATSAPP NOTICE DISTRIBUTION (SECTION 9)
 // ============================================================================
 
-app.get('/api/whatsapp/settings', authenticate, requirePermission('whatsapp.manage'), (req, res) => {
+app.get('/api/whatsapp/settings', authenticate, requirePermission('whatsapp.manage'), async (req, res) => {
   try {
-    const row = db.prepare('SELECT * FROM whatsapp_settings LIMIT 1').get() || {};
+    const row = await dbAsync.prepare('SELECT * FROM whatsapp_settings LIMIT 1').get() || {};
     // Mask sensitive API token for security
     const sanitized = { ...row };
     if (sanitized.api_token) {
@@ -2547,13 +2584,13 @@ app.get('/api/whatsapp/settings', authenticate, requirePermission('whatsapp.mana
   }
 });
 
-app.post('/api/whatsapp/settings', authenticate, requirePermission('whatsapp.settings'), (req, res) => {
+app.post('/api/whatsapp/settings', authenticate, requirePermission('whatsapp.settings'), async (req, res) => {
   try {
     const { provider, business_phone_id, phone_number, api_token, template_name, webhook_verify_token, is_configured, auto_retry_failed } = req.body;
 
-    const existing = db.prepare('SELECT id FROM whatsapp_settings LIMIT 1').get();
+    const existing = await dbAsync.prepare('SELECT id FROM whatsapp_settings LIMIT 1').get();
     if (existing) {
-      const stmt = db.prepare(`
+      const stmt = dbAsync.prepare(`
         UPDATE whatsapp_settings SET
           provider = COALESCE(?, provider),
           business_phone_id = COALESCE(?, business_phone_id),
@@ -2569,7 +2606,7 @@ app.post('/api/whatsapp/settings', authenticate, requirePermission('whatsapp.set
       `);
 
       const masked = api_token ? 'EAAX' + '*'.repeat(16) + api_token.slice(-4) : null;
-      stmt.run(
+      await stmt.run(
         provider || null,
         business_phone_id || null,
         phone_number || null,
@@ -2583,7 +2620,7 @@ app.post('/api/whatsapp/settings', authenticate, requirePermission('whatsapp.set
       );
     }
 
-    recordAudit('WHATSAPP-CONFIG', 'WhatsApp API Config', req.user.email, req.user.role, 'WHATSAPP_CONFIG_UPDATED', null, is_configured ? 'Active' : 'Unconfigured', 'Updated WhatsApp provider configuration.');
+    await recordAudit('WHATSAPP-CONFIG', 'WhatsApp API Config', req.user.email, req.user.role, 'WHATSAPP_CONFIG_UPDATED', null, is_configured ? 'Active' : 'Unconfigured', 'Updated WhatsApp provider configuration.');
 
     res.json({ success: true, message: 'WhatsApp settings saved securely.' });
   } catch (err) {
@@ -2592,21 +2629,21 @@ app.post('/api/whatsapp/settings', authenticate, requirePermission('whatsapp.set
 });
 
 // "Publish & Send WhatsApp Notice" Workflow
-app.post('/api/notices/:id/publish-and-whatsapp', authenticate, requirePermission('whatsapp.manage'), (req, res) => {
+app.post('/api/notices/:id/publish-and-whatsapp', authenticate, requirePermission('whatsapp.manage'), async (req, res) => {
   try {
     const id = req.params.id;
-    const notice = db.prepare('SELECT * FROM notices WHERE id = ?').get(id);
+    const notice = await dbAsync.prepare('SELECT * FROM notices WHERE id = ?').get(id);
     if (!notice) return res.status(404).json({ error: 'Notice not found' });
 
     // 1. Ensure notice is Published
-    db.prepare("UPDATE notices SET status = 'Published', updated_at = datetime('now', 'localtime') WHERE id = ?").run(id);
+    await dbAsync.prepare("UPDATE notices SET status = 'Published', updated_at = datetime('now', 'localtime') WHERE id = ?").run(id);
 
     // 2. Fetch eligible members who consented to WhatsApp (status = Active, whatsapp_consent = 1)
-    const recipients = db.prepare("SELECT id, full_name, phone FROM members WHERE status = 'Active' AND whatsapp_consent = 1").all();
+    const recipients = await dbAsync.prepare("SELECT id, full_name, phone FROM members WHERE status = 'Active' AND whatsapp_consent = 1").all();
     const recipientCount = recipients.length;
 
     // Check WhatsApp settings
-    const waSettings = db.prepare('SELECT * FROM whatsapp_settings LIMIT 1').get() || {};
+    const waSettings = await dbAsync.prepare('SELECT * FROM whatsapp_settings LIMIT 1').get() || {};
     const isConfigured = !!(waSettings.is_configured && waSettings.api_token);
 
     // Build broadcast log
@@ -2639,7 +2676,7 @@ app.post('/api/notices/:id/publish-and-whatsapp', authenticate, requirePermissio
     }
 
     // Insert broadcast log into whatsapp_logs
-    const insertLog = db.prepare(`
+    const insertLog = dbAsync.prepare(`
       INSERT INTO whatsapp_logs (notice_id, campaign_name, recipient_count, sent_count, delivered_count, failed_count, status, details)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
@@ -2657,7 +2694,7 @@ app.post('/api/notices/:id/publish-and-whatsapp', authenticate, requirePermissio
 
     // Update notice whatsapp_sent flag
     const now = new Date().toISOString().replace('T', ' ').substring(0, 19);
-    db.prepare('UPDATE notices SET whatsapp_sent = 1, whatsapp_sent_at = ? WHERE id = ?').run(now, id);
+    await dbAsync.prepare('UPDATE notices SET whatsapp_sent = 1, whatsapp_sent_at = ? WHERE id = ?').run(now, id);
 
     // Build manual shareable WhatsApp text & link
     const shareText = encodeURIComponent(
@@ -2670,7 +2707,7 @@ app.post('/api/notices/:id/publish-and-whatsapp', authenticate, requirePermissio
     );
     const manualShareUrl = `https://wa.me/?text=${shareText}`;
 
-    recordAudit(notice.notice_no, notice.title, req.user.email, req.user.role, 'WHATSAPP_BROADCAST', null, broadcastStatus, `Published notice and initiated WhatsApp distribution to ${recipientCount} registered members.`);
+    await recordAudit(notice.notice_no, notice.title, req.user.email, req.user.role, 'WHATSAPP_BROADCAST', null, broadcastStatus, `Published notice and initiated WhatsApp distribution to ${recipientCount} registered members.`);
 
     res.json({
       success: true,
@@ -2691,9 +2728,9 @@ app.post('/api/notices/:id/publish-and-whatsapp', authenticate, requirePermissio
   }
 });
 
-app.get('/api/whatsapp/logs', authenticate, requirePermission('whatsapp.manage'), (req, res) => {
+app.get('/api/whatsapp/logs', authenticate, requirePermission('whatsapp.manage'), async (req, res) => {
   try {
-    const logs = db.prepare(`
+    const logs = await dbAsync.prepare(`
       SELECT w.*, n.title as notice_title, n.notice_no
       FROM whatsapp_logs w
       LEFT JOIN notices n ON w.notice_id = n.id
@@ -2736,17 +2773,16 @@ function computeFileSha256(filePath) {
   }
 }
 
-function removeUploadedFileIfUnused(photoUrl) {
-  if (!photoUrl || typeof photoUrl !== 'string' || !photoUrl.startsWith('/uploads/')) return;
+async function removeUploadedFileIfUnused(photoUrl) {
+  if (!photoUrl || typeof photoUrl !== 'string') return;
+  if (!photoUrl.startsWith('/uploads/') && !/res\.cloudinary\.com/i.test(photoUrl)) return;
   try {
-    const refPhoto = db.prepare('SELECT COUNT(*) AS c FROM gallery_photos WHERE photo_url = ?').get(photoUrl).c;
-    const refAlbum = db.prepare('SELECT COUNT(*) AS c FROM gallery_albums WHERE cover_photo = ?').get(photoUrl).c;
+    const refPhotoRow = await dbAsync.get('SELECT COUNT(*) AS c FROM gallery_photos WHERE photo_url = ?', photoUrl);
+    const refAlbumRow = await dbAsync.get('SELECT COUNT(*) AS c FROM gallery_albums WHERE cover_photo = ?', photoUrl);
+    const refPhoto = refPhotoRow ? Number(refPhotoRow.c) : 0;
+    const refAlbum = refAlbumRow ? Number(refAlbumRow.c) : 0;
     if (refPhoto === 0 && refAlbum === 0) {
-      const safeName = path.basename(photoUrl);
-      const fullPath = path.join(uploadsDir, safeName);
-      if (fullPath.startsWith(uploadsDir) && fs.existsSync(fullPath)) {
-        fs.unlinkSync(fullPath);
-      }
+      await MediaStorage.deleteStoredAsset(photoUrl, uploadsDir);
     }
   } catch (_) {}
 }
@@ -2757,7 +2793,7 @@ function safeUnlinkTemp(filePath) {
   } catch (_) {}
 }
 
-app.get('/api/gallery/albums', optionalAuthenticate, (req, res) => {
+app.get('/api/gallery/albums', optionalAuthenticate, async (req, res) => {
   try {
     const isAdminGallery = req.user && RBAC.hasAnyPermission(req.user.role, ['gallery.write', 'gallery.draft']);
     const includeAll = isAdminGallery && req.query.include_all === '1';
@@ -2766,7 +2802,7 @@ app.get('/api/gallery/albums', optionalAuthenticate, (req, res) => {
       ? 'a.id = p.album_id'
       : "a.id = p.album_id AND p.status = 'Published'";
 
-    const albums = db.prepare(`
+    const albums = await dbAsync.prepare(`
       SELECT a.*,
              COUNT(p.id) AS photo_count,
              COALESCE(NULLIF(a.cover_photo, ''), (
@@ -2787,7 +2823,7 @@ app.get('/api/gallery/albums', optionalAuthenticate, (req, res) => {
   }
 });
 
-app.get('/api/gallery/albums/:id', optionalAuthenticate, (req, res) => {
+app.get('/api/gallery/albums/:id', optionalAuthenticate, async (req, res) => {
   try {
     const albumId = parseInt(req.params.id, 10);
     if (!Number.isFinite(albumId)) return res.status(400).json({ error: 'Invalid album ID' });
@@ -2795,13 +2831,13 @@ app.get('/api/gallery/albums/:id', optionalAuthenticate, (req, res) => {
     const isAdminGallery = req.user && RBAC.hasAnyPermission(req.user.role, ['gallery.write', 'gallery.draft']);
     const includeAll = isAdminGallery && req.query.include_all === '1';
 
-    const album = db.prepare('SELECT * FROM gallery_albums WHERE id = ?').get(albumId);
+    const album = await dbAsync.prepare('SELECT * FROM gallery_albums WHERE id = ?').get(albumId);
     if (!album) return res.status(404).json({ error: 'Album not found' });
     if (!includeAll && album.status !== 'Published') {
       return res.status(404).json({ error: 'Album not found' });
     }
 
-    const photos = db.prepare(`
+    const photos = await dbAsync.prepare(`
       SELECT * FROM gallery_photos
       WHERE album_id = ? ${includeAll ? '' : "AND status = 'Published'"}
       ORDER BY display_order ASC, id ASC
@@ -2824,7 +2860,7 @@ app.get('/api/gallery/albums/:id', optionalAuthenticate, (req, res) => {
   }
 });
 
-app.post('/api/gallery/albums', authenticate, requirePermission('gallery.write', 'gallery.draft'), (req, res) => {
+app.post('/api/gallery/albums', authenticate, requirePermission('gallery.write', 'gallery.draft'), async (req, res) => {
   try {
     const { title, category, description, event_date, cover_photo, status } = req.body || {};
     const cleanTitle = String(title || '').trim();
@@ -2845,14 +2881,14 @@ app.post('/api/gallery/albums', authenticate, requirePermission('gallery.write',
     const requestedStatus = allowedStatus.has(status) ? status : 'Published';
     const finalStatus = canPublish ? requestedStatus : 'Draft';
 
-    const result = db.prepare(`
+    const result = await dbAsync.prepare(`
       INSERT INTO gallery_albums (title, category, description, event_date, cover_photo, status, display_order)
       VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(display_order), 0) + 1 FROM gallery_albums))
     `).run(cleanTitle, category, String(description || '').trim(), String(event_date || '').trim(), cleanCover, finalStatus);
 
     const createdId = Number(result.lastInsertRowid);
-    const createdAlbum = db.prepare('SELECT * FROM gallery_albums WHERE id = ?').get(createdId);
-    recordAudit('GALLERY-ALBUM', cleanTitle, req.user.email, req.user.role, canPublish ? 'ALBUM_CREATED' : 'CONTENT_DRAFT_SAVED', null, finalStatus, `Created gallery album in ${category}.`);
+    const createdAlbum = await dbAsync.prepare('SELECT * FROM gallery_albums WHERE id = ?').get(createdId);
+    await recordAudit('GALLERY-ALBUM', cleanTitle, req.user.email, req.user.role, canPublish ? 'ALBUM_CREATED' : 'CONTENT_DRAFT_SAVED', null, finalStatus, `Created gallery album in ${category}.`);
 
     res.status(201).json({
       success: true,
@@ -2865,10 +2901,10 @@ app.post('/api/gallery/albums', authenticate, requirePermission('gallery.write',
   }
 });
 
-app.put('/api/gallery/albums/:id', authenticate, requirePermission('gallery.write', 'gallery.draft'), (req, res) => {
+app.put('/api/gallery/albums/:id', authenticate, requirePermission('gallery.write', 'gallery.draft'), async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
-    const existing = db.prepare('SELECT * FROM gallery_albums WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM gallery_albums WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Album not found.' });
 
     const { title, category, description, event_date, cover_photo, status, display_order } = req.body || {};
@@ -2893,7 +2929,7 @@ app.put('/api/gallery/albums/:id', authenticate, requirePermission('gallery.writ
     const nextStatus = status !== undefined ? status : existing.status;
     const nextOrder = display_order !== undefined ? Number(display_order) : existing.display_order;
 
-    db.prepare(`
+    await dbAsync.prepare(`
       UPDATE gallery_albums SET
         title = ?, category = ?, description = ?, event_date = ?, cover_photo = ?, status = ?, display_order = ?
       WHERE id = ?
@@ -2901,11 +2937,11 @@ app.put('/api/gallery/albums/:id', authenticate, requirePermission('gallery.writ
 
     // Keep photos' category synced if album category changed
     if (category !== undefined && category !== existing.category) {
-      db.prepare('UPDATE gallery_photos SET category = ? WHERE album_id = ?').run(category, id);
+      await dbAsync.prepare('UPDATE gallery_photos SET category = ? WHERE album_id = ?').run(category, id);
     }
 
-    const updated = db.prepare('SELECT a.*, (SELECT COUNT(*) FROM gallery_photos p WHERE p.album_id = a.id) AS photo_count FROM gallery_albums a WHERE a.id = ?').get(id);
-    recordAudit('GALLERY-ALBUM', nextTitle, req.user.email, req.user.role, 'ALBUM_UPDATED', existing.status, nextStatus, `Updated gallery album #${id}.`);
+    const updated = await dbAsync.prepare('SELECT a.*, (SELECT COUNT(*) FROM gallery_photos p WHERE p.album_id = a.id) AS photo_count FROM gallery_albums a WHERE a.id = ?').get(id);
+    await recordAudit('GALLERY-ALBUM', nextTitle, req.user.email, req.user.role, 'ALBUM_UPDATED', existing.status, nextStatus, `Updated gallery album #${id}.`);
 
     res.json({ success: true, message: 'Album updated', album: updated });
   } catch (err) {
@@ -2913,36 +2949,31 @@ app.put('/api/gallery/albums/:id', authenticate, requirePermission('gallery.writ
   }
 });
 
-app.delete('/api/gallery/albums/:id', authenticate, requirePermission('gallery.delete'), (req, res) => {
+app.delete('/api/gallery/albums/:id', authenticate, requirePermission('gallery.delete'), async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
-    const existing = db.prepare('SELECT * FROM gallery_albums WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM gallery_albums WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Album not found.' });
 
-    const photosToClean = db.prepare('SELECT photo_url FROM gallery_photos WHERE album_id = ?').all(id);
+    const photosToClean = await dbAsync.prepare('SELECT photo_url FROM gallery_photos WHERE album_id = ?').all(id);
     const coverToClean = existing.cover_photo;
 
-    db.exec('BEGIN IMMEDIATE TRANSACTION');
-    try {
-      db.prepare('DELETE FROM gallery_photos WHERE album_id = ?').run(id);
-      db.prepare('DELETE FROM gallery_albums WHERE id = ?').run(id);
-      db.exec('COMMIT');
-    } catch (txErr) {
-      try { db.exec('ROLLBACK'); } catch (_) {}
-      throw txErr;
-    }
+    await dbAsync.transaction(async (tx) => {
+      await tx.run('DELETE FROM gallery_photos WHERE album_id = ?', id);
+      await tx.run('DELETE FROM gallery_albums WHERE id = ?', id);
+    });
 
-    for (const p of photosToClean) removeUploadedFileIfUnused(p.photo_url);
-    if (coverToClean) removeUploadedFileIfUnused(coverToClean);
+    for (const p of photosToClean) await removeUploadedFileIfUnused(p.photo_url);
+    if (coverToClean) await removeUploadedFileIfUnused(coverToClean);
 
-    recordAudit('GALLERY-ALBUM', existing.title || `Album #${id}`, req.user.email, req.user.role, 'ALBUM_DELETED', existing.status, 'Deleted', `Deleted album and its ${photosToClean.length} photo(s).`);
+    await recordAudit('GALLERY-ALBUM', existing.title || `Album #${id}`, req.user.email, req.user.role, 'ALBUM_DELETED', existing.status, 'Deleted', `Deleted album and its ${photosToClean.length} photo(s).`);
     res.json({ success: true, message: 'Album deleted', deleted_photos: photosToClean.length });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.get('/api/gallery/photos', optionalAuthenticate, (req, res) => {
+app.get('/api/gallery/photos', optionalAuthenticate, async (req, res) => {
   try {
     const { album_id, category } = req.query;
     const isAdminGallery = req.user && RBAC.hasAnyPermission(req.user.role, ['gallery.write', 'gallery.draft']);
@@ -2968,14 +2999,14 @@ app.get('/api/gallery/photos', optionalAuthenticate, (req, res) => {
     query += album_id
       ? ' ORDER BY p.display_order ASC, p.id ASC'
       : ' ORDER BY p.display_order ASC, p.id DESC';
-    const photos = db.prepare(query).all(...params);
+    const photos = await dbAsync.prepare(query).all(...params);
     res.json(photos);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/gallery/photos', authenticate, requirePermission('gallery.write', 'gallery.draft'), galleryPhotoUpload.array('photos', 150), (req, res) => {
+app.post('/api/gallery/photos', authenticate, requirePermission('gallery.write', 'gallery.draft'), galleryPhotoUpload.array('photos', 150), async (req, res) => {
   try {
     const { album_id, category, title, caption, event_date, photo_url } = req.body || {};
     const albumId = album_id !== undefined && album_id !== null && String(album_id).trim() !== ''
@@ -2988,7 +3019,7 @@ app.post('/api/gallery/photos', authenticate, requirePermission('gallery.write',
         if (req.files) req.files.forEach(f => safeUnlinkTemp(f.path));
         return res.status(400).json({ error: 'Invalid album ID.' });
       }
-      targetAlbum = db.prepare('SELECT * FROM gallery_albums WHERE id = ?').get(albumId);
+      targetAlbum = await dbAsync.prepare('SELECT * FROM gallery_albums WHERE id = ?').get(albumId);
       if (!targetAlbum) {
         if (req.files) req.files.forEach(f => safeUnlinkTemp(f.path));
         return res.status(404).json({ error: 'Target album not found.' });
@@ -3007,37 +3038,38 @@ app.post('/api/gallery/photos', authenticate, requirePermission('gallery.write',
     const canPublish = RBAC.hasPermission(req.user.role, 'gallery.publish');
     const photoStatus = canPublish ? 'Published' : 'Hidden';
 
-    const insertStmt = db.prepare(`
+    const insertStmt = dbAsync.prepare(`
       INSERT INTO gallery_photos (album_id, category, title, caption, photo_url, event_date, event_year, file_hash, status, display_order)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (
         SELECT COALESCE(MAX(display_order), 0) + 1 FROM gallery_photos WHERE ${albumId !== null ? 'album_id = ' + albumId : 'album_id IS NULL'}
       ))
     `);
     const findDupStmt = albumId !== null
-      ? db.prepare("SELECT id FROM gallery_photos WHERE album_id = ? AND file_hash = ? AND file_hash != '' LIMIT 1")
-      : db.prepare("SELECT id FROM gallery_photos WHERE album_id IS NULL AND file_hash = ? AND file_hash != '' LIMIT 1");
+      ? dbAsync.prepare("SELECT id FROM gallery_photos WHERE album_id = ? AND file_hash = ? AND file_hash != '' LIMIT 1")
+      : dbAsync.prepare("SELECT id FROM gallery_photos WHERE album_id IS NULL AND file_hash = ? AND file_hash != '' LIMIT 1");
     const findDupUrlStmt = albumId !== null
-      ? db.prepare('SELECT id FROM gallery_photos WHERE album_id = ? AND photo_url = ? LIMIT 1')
-      : db.prepare('SELECT id FROM gallery_photos WHERE album_id IS NULL AND photo_url = ? LIMIT 1');
+      ? dbAsync.prepare('SELECT id FROM gallery_photos WHERE album_id = ? AND photo_url = ? LIMIT 1')
+      : dbAsync.prepare('SELECT id FROM gallery_photos WHERE album_id IS NULL AND photo_url = ? LIMIT 1');
 
     const insertedPhotos = [];
     const duplicates = [];
 
     if (req.files && req.files.length > 0) {
       for (const f of req.files) {
-        const fileHash = computeFileSha256(f.path);
+        const fileHash = MediaStorage.computeFileSha256FromMulter(f);
         const dup = fileHash
-          ? (albumId !== null ? findDupStmt.get(albumId, fileHash) : findDupStmt.get(fileHash))
+          ? (albumId !== null ? await findDupStmt.get(albumId, fileHash) : await findDupStmt.get(fileHash))
           : null;
         if (dup) {
           safeUnlinkTemp(f.path);
           duplicates.push(f.originalname || f.filename);
           continue;
         }
-        const url = '/uploads/' + f.filename;
-        const cleanPhotoTitle = String(title || '').trim() || path.basename(f.originalname || f.filename, path.extname(f.originalname || f.filename));
-        const info = insertStmt.run(albumId, finalCategory, cleanPhotoTitle, String(caption || '').trim(), url, finalEventDate, finalEventYear, fileHash, photoStatus);
-        const row = db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(Number(info.lastInsertRowid));
+        const saved = await MediaStorage.persistUploadedFile(f, { resourceType: 'image' });
+        const url = saved.url;
+        const cleanPhotoTitle = String(title || '').trim() || path.basename(f.originalname || saved.filename, path.extname(f.originalname || saved.filename));
+        const info = await insertStmt.run(albumId, finalCategory, cleanPhotoTitle, String(caption || '').trim(), url, finalEventDate, finalEventYear, fileHash, photoStatus);
+        const row = await dbAsync.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(Number(info.lastInsertRowid));
         insertedPhotos.push(row);
       }
     } else if (photo_url && photo_url.trim()) {
@@ -3045,12 +3077,12 @@ app.post('/api/gallery/photos', authenticate, requirePermission('gallery.write',
       if (!isSafeUrl(cleanUrl)) {
         return res.status(400).json({ error: 'Invalid image URL. Only HTTP(S) or local gallery paths are allowed.' });
       }
-      const dupUrl = albumId !== null ? findDupUrlStmt.get(albumId, cleanUrl) : findDupUrlStmt.get(cleanUrl);
+      const dupUrl = albumId !== null ? await findDupUrlStmt.get(albumId, cleanUrl) : await findDupUrlStmt.get(cleanUrl);
       if (dupUrl) {
         duplicates.push(cleanUrl);
       } else {
-        const info = insertStmt.run(albumId, finalCategory, String(title || 'Club Photograph').trim(), String(caption || '').trim(), cleanUrl, finalEventDate, finalEventYear, '', photoStatus);
-        const row = db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(Number(info.lastInsertRowid));
+        const info = await insertStmt.run(albumId, finalCategory, String(title || 'Club Photograph').trim(), String(caption || '').trim(), cleanUrl, finalEventDate, finalEventYear, '', photoStatus);
+        const row = await dbAsync.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(Number(info.lastInsertRowid));
         insertedPhotos.push(row);
       }
     } else {
@@ -3059,14 +3091,14 @@ app.post('/api/gallery/photos', authenticate, requirePermission('gallery.write',
 
     // Auto-set cover photo on target album if it doesn't have one yet (atomic guard against concurrent uploads)
     if (targetAlbum && insertedPhotos.length > 0) {
-      db.prepare("UPDATE gallery_albums SET cover_photo = ? WHERE id = ? AND (cover_photo IS NULL OR TRIM(cover_photo) = '')").run(insertedPhotos[0].photo_url, targetAlbum.id);
+      await dbAsync.prepare("UPDATE gallery_albums SET cover_photo = ? WHERE id = ? AND (cover_photo IS NULL OR TRIM(cover_photo) = '')").run(insertedPhotos[0].photo_url, targetAlbum.id);
     }
 
     const added = insertedPhotos.length;
     const skipped = duplicates.length;
     if (added > 0) {
       const targetDesc = targetAlbum ? `album "${targetAlbum.title}" (#${targetAlbum.id})` : `category ${finalCategory}`;
-      recordAudit('GALLERY-PHOTO', `${added} Photo(s)`, req.user.email, req.user.role, canPublish ? 'PHOTOS_UPLOADED' : 'CONTENT_DRAFT_SAVED', null, photoStatus, `Uploaded ${added} photograph(s) to ${targetDesc}${skipped ? ` (${skipped} duplicate skipped)` : ''}.`);
+      await recordAudit('GALLERY-PHOTO', `${added} Photo(s)`, req.user.email, req.user.role, canPublish ? 'PHOTOS_UPLOADED' : 'CONTENT_DRAFT_SAVED', null, photoStatus, `Uploaded ${added} photograph(s) to ${targetDesc}${skipped ? ` (${skipped} duplicate skipped)` : ''}.`);
     }
 
     res.status(added > 0 ? 201 : 200).json({
@@ -3087,17 +3119,17 @@ app.post('/api/gallery/photos', authenticate, requirePermission('gallery.write',
   }
 });
 
-app.put('/api/gallery/photos/:id', authenticate, requirePermission('gallery.write', 'gallery.draft'), (req, res) => {
+app.put('/api/gallery/photos/:id', authenticate, requirePermission('gallery.write', 'gallery.draft'), async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
     const { album_id, category, title, caption, event_date, event_year, status } = req.body || {};
-    const existing = db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Photo not found' });
     if (!RBAC.hasPermission(req.user.role, 'gallery.publish') && status === 'Published') {
       return res.status(403).json({ code: 'PUBLISH_DENIED', error: 'Editors cannot publish photos without authorized approval.' });
     }
 
-    db.prepare(`
+    await dbAsync.prepare(`
       UPDATE gallery_photos SET
         album_id = COALESCE(?, album_id),
         category = COALESCE(?, category),
@@ -3118,33 +3150,33 @@ app.put('/api/gallery/photos/:id', authenticate, requirePermission('gallery.writ
       id
     );
 
-    recordAudit('GALLERY-PHOTO', title || existing.title || `Photo #${id}`, req.user.email, req.user.role, 'PHOTO_UPDATED', existing.status, status || existing.status, 'Updated gallery photo metadata.');
+    await recordAudit('GALLERY-PHOTO', title || existing.title || `Photo #${id}`, req.user.email, req.user.role, 'PHOTO_UPDATED', existing.status, status || existing.status, 'Updated gallery photo metadata.');
     res.json({ success: true, message: 'Photo updated' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.delete('/api/gallery/photos/:id', authenticate, requirePermission('gallery.delete'), (req, res) => {
+app.delete('/api/gallery/photos/:id', authenticate, requirePermission('gallery.delete'), async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
-    const existing = db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Photo not found' });
 
-    db.prepare('DELETE FROM gallery_photos WHERE id = ?').run(id);
+    await dbAsync.prepare('DELETE FROM gallery_photos WHERE id = ?').run(id);
 
     // If this photo was the album's cover photo, switch cover to the next photo in the album
     if (existing.album_id) {
-      const alb = db.prepare('SELECT id, cover_photo FROM gallery_albums WHERE id = ?').get(existing.album_id);
+      const alb = await dbAsync.prepare('SELECT id, cover_photo FROM gallery_albums WHERE id = ?').get(existing.album_id);
       if (alb && alb.cover_photo === existing.photo_url) {
-        const nextPhoto = db.prepare('SELECT photo_url FROM gallery_photos WHERE album_id = ? ORDER BY display_order ASC, id ASC LIMIT 1').get(existing.album_id);
-        db.prepare('UPDATE gallery_albums SET cover_photo = ? WHERE id = ?').run(nextPhoto ? nextPhoto.photo_url : '', existing.album_id);
+        const nextPhoto = await dbAsync.prepare('SELECT photo_url FROM gallery_photos WHERE album_id = ? ORDER BY display_order ASC, id ASC LIMIT 1').get(existing.album_id);
+        await dbAsync.prepare('UPDATE gallery_albums SET cover_photo = ? WHERE id = ?').run(nextPhoto ? nextPhoto.photo_url : '', existing.album_id);
       }
     }
 
-    removeUploadedFileIfUnused(existing.photo_url);
+    await removeUploadedFileIfUnused(existing.photo_url);
 
-    recordAudit('GALLERY-PHOTO', existing.title || `Photo #${id}`, req.user.email, req.user.role, 'PHOTO_DELETED', existing.status, 'Deleted', 'Deleted photo.');
+    await recordAudit('GALLERY-PHOTO', existing.title || `Photo #${id}`, req.user.email, req.user.role, 'PHOTO_DELETED', existing.status, 'Deleted', 'Deleted photo.');
     res.json({ success: true, message: 'Photo deleted' });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -3155,9 +3187,9 @@ app.delete('/api/gallery/photos/:id', authenticate, requirePermission('gallery.d
 // 10. WEBSITE HOMEPAGE & BRANDING SETTINGS (SECTIONS 11, 14, 15)
 // ============================================================================
 
-app.get('/api/website-settings', (req, res) => {
+app.get('/api/website-settings', async (req, res) => {
   try {
-    const rows = db.prepare('SELECT key, value FROM website_settings').all();
+    const rows = await dbAsync.prepare('SELECT key, value FROM website_settings').all();
     const settings = {};
     for (const r of rows) {
       settings[r.key] = r.value;
@@ -3199,8 +3231,8 @@ function isValidHttpUrl(val) {
   }
 }
 
-function buildClubInfoResponse() {
-  const rows = db.prepare('SELECT key, value, updated_at FROM website_settings').all();
+async function buildClubInfoResponse() {
+  const rows = await dbAsync.prepare('SELECT key, value, updated_at FROM website_settings').all();
   const map = {};
   let lastUpdated = '';
   const keySet = new Set(CLUB_INFO_KEYS);
@@ -3240,15 +3272,15 @@ function buildClubInfoResponse() {
   };
 }
 
-app.get('/api/club-info', (req, res) => {
+app.get('/api/club-info', async (req, res) => {
   try {
-    res.json(buildClubInfoResponse());
+    res.json(await buildClubInfoResponse());
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/club-info', authenticate, requirePermission('club_info.manage'), (req, res) => {
+app.post('/api/club-info', authenticate, requirePermission('club_info.manage'), async (req, res) => {
   try {
     const body = req.body || {};
     const updates = {};
@@ -3278,43 +3310,43 @@ app.post('/api/club-info', authenticate, requirePermission('club_info.manage'), 
       return res.status(400).json({ error: 'Please enter a valid Google Maps URL starting with https:// or http://.' });
     }
 
-    const upsert = db.prepare(`
+    const upsert = dbAsync.prepare(`
       INSERT INTO website_settings (key, value, updated_at)
       VALUES (?, ?, datetime('now', 'localtime'))
       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
     `);
     for (const [k, v] of Object.entries(updates)) {
-      upsert.run(k, v);
+      await upsert.run(k, v);
     }
 
-    recordAudit('CLUB-INFO', 'Location & Contact Settings', req.user.email, req.user.role, 'CLUB_INFO_UPDATED', null, 'Saved', `Updated official club location/contact fields: ${Object.keys(updates).join(', ') || 'none'}.`);
+    await recordAudit('CLUB-INFO', 'Location & Contact Settings', req.user.email, req.user.role, 'CLUB_INFO_UPDATED', null, 'Saved', `Updated official club location/contact fields: ${Object.keys(updates).join(', ') || 'none'}.`);
     res.json({
       success: true,
       message: 'Club location and contact information saved and synced live to the Home Page.',
-      club_info: buildClubInfoResponse()
+      club_info: await buildClubInfoResponse()
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.delete('/api/club-info/:field', authenticate, requirePermission('club_info.manage'), (req, res) => {
+app.delete('/api/club-info/:field', authenticate, requirePermission('club_info.manage'), async (req, res) => {
   try {
     const field = String(req.params.field || '').trim();
     if (!CLUB_INFO_KEYS.includes(field)) {
       return res.status(400).json({ error: 'Invalid club information field.' });
     }
-    db.prepare(`
+    await dbAsync.prepare(`
       INSERT INTO website_settings (key, value, updated_at)
       VALUES (?, '', datetime('now', 'localtime'))
       ON CONFLICT(key) DO UPDATE SET value = '', updated_at = excluded.updated_at
     `).run(field);
 
-    recordAudit('CLUB-INFO', field, req.user.email, req.user.role, 'CLUB_INFO_FIELD_CLEARED', null, 'Cleared', `Removed value for ${field}.`);
+    await recordAudit('CLUB-INFO', field, req.user.email, req.user.role, 'CLUB_INFO_FIELD_CLEARED', null, 'Cleared', `Removed value for ${field}.`);
     res.json({
       success: true,
       message: 'Field removed successfully.',
-      club_info: buildClubInfoResponse()
+      club_info: await buildClubInfoResponse()
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -3335,9 +3367,9 @@ const PAYMENT_SETTING_KEYS = [
   'donation_instructions'
 ];
 
-app.get('/api/payment-settings', (req, res) => {
+app.get('/api/payment-settings', async (req, res) => {
   try {
-    const rows = db.prepare('SELECT key, value FROM website_settings').all();
+    const rows = await dbAsync.prepare('SELECT key, value FROM website_settings').all();
     const map = {};
     for (const r of rows) map[r.key] = r.value;
     res.json({
@@ -3357,7 +3389,7 @@ app.get('/api/payment-settings', (req, res) => {
   }
 });
 
-app.post('/api/payment-settings', authenticate, requirePermission('payment_settings.manage'), (req, res) => {
+app.post('/api/payment-settings', authenticate, requirePermission('payment_settings.manage'), async (req, res) => {
   try {
     const body = req.body || {};
     if (body.upi_id && !/^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/.test(String(body.upi_id).trim())) {
@@ -3367,7 +3399,7 @@ app.post('/api/payment-settings', authenticate, requirePermission('payment_setti
       return res.status(400).json({ error: 'Invalid QR code image URL.' });
     }
 
-    const upsert = db.prepare(`
+    const upsert = dbAsync.prepare(`
       INSERT INTO website_settings (key, value, updated_at)
       VALUES (?, ?, datetime('now', 'localtime'))
       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
@@ -3375,20 +3407,20 @@ app.post('/api/payment-settings', authenticate, requirePermission('payment_setti
     for (const key of PAYMENT_SETTING_KEYS) {
       if (body[key] === undefined) continue;
       if (key === 'upi_enabled' || key === 'donation_enabled') {
-        upsert.run(key, body[key] === false || body[key] === 0 || body[key] === '0' ? '0' : '1');
+        await upsert.run(key, body[key] === false || body[key] === 0 || body[key] === '0' ? '0' : '1');
       } else {
-        upsert.run(key, String(body[key] || '').trim());
+        await upsert.run(key, String(body[key] || '').trim());
       }
     }
 
-    recordAudit('PAYMENT-SETTINGS', 'Club Payment & UPI', req.user.email, req.user.role, 'PAYMENT_SETTINGS_UPDATED', null, 'Saved', `Updated official Club Payment & UPI Settings (UPI: ${body.upi_id || 'unchanged'}).`);
+    await recordAudit('PAYMENT-SETTINGS', 'Club Payment & UPI', req.user.email, req.user.role, 'PAYMENT_SETTINGS_UPDATED', null, 'Saved', `Updated official Club Payment & UPI Settings (UPI: ${body.upi_id || 'unchanged'}).`);
     res.json({ success: true, message: 'Club Payment & UPI Settings saved and synced live across the website.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/website-settings', authenticate, requirePermission('website.manage', 'branding.manage', 'payment_settings.manage'), (req, res) => {
+app.post('/api/website-settings', authenticate, requirePermission('website.manage', 'branding.manage', 'payment_settings.manage'), async (req, res) => {
   try {
     const settings = req.body;
     if (!settings || typeof settings !== 'object') {
@@ -3401,7 +3433,7 @@ app.post('/api/website-settings', authenticate, requirePermission('website.manag
     const canPay = RBAC.hasPermission(req.user.role, 'payment_settings.manage');
     const canClubInfo = RBAC.hasPermission(req.user.role, 'club_info.manage');
 
-    const upsert = db.prepare(`
+    const upsert = dbAsync.prepare(`
       INSERT INTO website_settings (key, value, updated_at)
       VALUES (?, ?, datetime('now', 'localtime'))
       ON CONFLICT(key) DO UPDATE SET
@@ -3414,14 +3446,14 @@ app.post('/api/website-settings', authenticate, requirePermission('website.manag
       if (protectedKeys.has(k) && !canBrand) { blockedAttempt.push(k); continue; }
       if (paymentKeys.has(k) && !canPay && !clubInfoKeys.has(k)) { blockedAttempt.push(k); continue; }
       if (clubInfoKeys.has(k) && !canClubInfo) { blockedAttempt.push(k); continue; }
-      upsert.run(k, String(v));
+      await upsert.run(k, String(v));
     }
 
     if (blockedAttempt.length && Object.keys(settings).length === blockedAttempt.length) {
       return res.status(403).json({ code: 'PERMISSION_DENIED', error: 'You do not have permission to modify these protected settings.' });
     }
 
-    recordAudit('WEBSITE-SETTINGS', 'Content & Branding', req.user.email, req.user.role, 'WEBSITE_SETTINGS_UPDATED', null, 'Saved', 'Updated website homepage content and club settings.');
+    await recordAudit('WEBSITE-SETTINGS', 'Content & Branding', req.user.email, req.user.role, 'WEBSITE_SETTINGS_UPDATED', null, 'Saved', 'Updated website homepage content and club settings.');
 
     res.json({ success: true, message: 'Website content & branding settings saved.' });
   } catch (err) {
@@ -3430,9 +3462,9 @@ app.post('/api/website-settings', authenticate, requirePermission('website.manag
 });
 
 // Firebase Web App Configuration Endpoints
-app.get('/api/firebase-config', (req, res) => {
+app.get('/api/firebase-config', async (req, res) => {
   try {
-    const row = db.prepare("SELECT value FROM website_settings WHERE key = 'firebase_config'").get();
+    const row = await dbAsync.prepare("SELECT value FROM website_settings WHERE key = 'firebase_config'").get();
     let config = null;
     if (row && row.value) {
       try { config = JSON.parse(row.value); } catch (e) {}
@@ -3454,7 +3486,7 @@ app.get('/api/firebase-config', (req, res) => {
   }
 });
 
-app.post('/api/firebase-config', authenticate, requireRoles('Super Admin'), (req, res) => {
+app.post('/api/firebase-config', authenticate, requireRoles('Super Admin'), async (req, res) => {
   try {
     const { config } = req.body;
     if (!config || typeof config !== 'object') {
@@ -3467,16 +3499,16 @@ app.post('/api/firebase-config', authenticate, requireRoles('Super Admin'), (req
       return res.status(400).json({ error: 'Target project ID must be subhas-sangha-club-8cd6f' });
     }
 
-    const upsert = db.prepare(`
+    const upsert = dbAsync.prepare(`
       INSERT INTO website_settings (key, value, updated_at)
       VALUES ('firebase_config', ?, datetime('now', 'localtime'))
       ON CONFLICT(key) DO UPDATE SET
         value = excluded.value,
         updated_at = excluded.updated_at
     `);
-    upsert.run(JSON.stringify(config));
+    await upsert.run(JSON.stringify(config));
 
-    recordAudit('FIREBASE-CONFIG', 'Cloud Integration', req.user.email, req.user.role, 'FIREBASE_CONFIG_SAVED', null, 'Active', 'Updated Firebase web app configuration.');
+    await recordAudit('FIREBASE-CONFIG', 'Cloud Integration', req.user.email, req.user.role, 'FIREBASE_CONFIG_SAVED', null, 'Active', 'Updated Firebase web app configuration.');
     res.json({ success: true, message: 'Firebase configuration saved successfully.', config });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -3484,13 +3516,14 @@ app.post('/api/firebase-config', authenticate, requireRoles('Super Admin'), (req
 });
 
 // Dedicated logo / QR upload
-app.post('/api/upload', authenticate, requirePermission('uploads.write'), upload.single('file'), (req, res) => {
+app.post('/api/upload', authenticate, requirePermission('uploads.write'), upload.single('file'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'No file uploaded' });
     }
-    const fileUrl = '/uploads/' + req.file.filename;
-    res.json({ success: true, url: fileUrl, filename: req.file.filename });
+    const savedAsset = await MediaStorage.persistUploadedFile(req.file);
+    const fileUrl = savedAsset.url;
+    res.json({ success: true, url: fileUrl, filename: savedAsset.filename });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -3500,7 +3533,7 @@ app.post('/api/upload', authenticate, requirePermission('uploads.write'), upload
 // 11. AUDIT LOGS (SECTION 13)
 // ============================================================================
 
-app.get('/api/audit-logs', authenticate, requirePermission('audit.read'), (req, res) => {
+app.get('/api/audit-logs', authenticate, requirePermission('audit.read'), async (req, res) => {
   try {
     const { action, search } = req.query;
     let query = 'SELECT * FROM audit_logs WHERE 1=1';
@@ -3517,16 +3550,16 @@ app.get('/api/audit-logs', authenticate, requirePermission('audit.read'), (req, 
     }
 
     query += ' ORDER BY id DESC LIMIT 300';
-    const logs = db.prepare(query).all(...params);
+    const logs = await dbAsync.prepare(query).all(...params);
     res.json(logs);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.get('/api/audit-logs/export-csv', authenticate, requireRoles('Super Admin'), (req, res) => {
+app.get('/api/audit-logs/export-csv', authenticate, requireRoles('Super Admin'), async (req, res) => {
   try {
-    const logs = db.prepare('SELECT * FROM audit_logs ORDER BY id DESC').all();
+    const logs = await dbAsync.prepare('SELECT * FROM audit_logs ORDER BY id DESC').all();
     const headers = ['ID', 'Timestamp', 'Admin Email', 'Admin Role', 'Action', 'Target ID', 'Target Name', 'Previous Status', 'New Status', 'Notes'];
     const fields = ['id', 'timestamp', 'admin_email', 'admin_role', 'action', 'member_id', 'member_name', 'previous_status', 'new_status', 'reason_or_notes'];
 
@@ -3543,27 +3576,40 @@ app.get('/api/audit-logs/export-csv', authenticate, requireRoles('Super Admin'),
 // 12. DATABASE, EXPORT & BACKUP SETTINGS (SECTION 18)
 // ============================================================================
 
-app.get('/api/backup/info', authenticate, requireRoles('Super Admin'), (req, res) => {
+app.get('/api/backup/info', authenticate, requireRoles('Super Admin'), async (req, res) => {
   try {
+    const counts = {
+      members: (await dbAsync.prepare('SELECT COUNT(*) as c FROM members').get()).c,
+      donations: (await dbAsync.prepare('SELECT COUNT(*) as c FROM donations').get()).c,
+      notices: (await dbAsync.prepare('SELECT COUNT(*) as c FROM notices').get()).c,
+      activities: (await dbAsync.prepare('SELECT COUNT(*) as c FROM activities').get()).c,
+      bloodCamps: (await dbAsync.prepare('SELECT COUNT(*) as c FROM blood_camps').get()).c,
+      galleryAlbums: (await dbAsync.prepare('SELECT COUNT(*) as c FROM gallery_albums').get()).c,
+      galleryPhotos: (await dbAsync.prepare('SELECT COUNT(*) as c FROM gallery_photos').get()).c,
+      auditLogs: (await dbAsync.prepare('SELECT COUNT(*) as c FROM audit_logs').get()).c,
+      adminUsers: (await dbAsync.prepare('SELECT COUNT(*) as c FROM admin_users').get()).c
+    };
+
+    if (isTursoEnabled) {
+      return res.json({
+        database: 'Turso Cloud SQLite (libSQL)',
+        mediaStorage: MediaStorage.isCloudinaryEnabled ? 'Cloudinary' : 'Local uploads/',
+        filePath: 'Remote Turso Database (JSON Snapshot Export)',
+        sizeBytes: 0,
+        sizeFormatted: 'Cloud Managed',
+        tables: counts
+      });
+    }
+
     const dbFilePath = path.join(dataDir, 'subhas_sangha.db');
     let sizeBytes = 0;
     if (fs.existsSync(dbFilePath)) {
       sizeBytes = fs.statSync(dbFilePath).size;
     }
 
-    const counts = {
-      members: db.prepare('SELECT COUNT(*) as c FROM members').get().c,
-      donations: db.prepare('SELECT COUNT(*) as c FROM donations').get().c,
-      notices: db.prepare('SELECT COUNT(*) as c FROM notices').get().c,
-      activities: db.prepare('SELECT COUNT(*) as c FROM activities').get().c,
-      bloodCamps: db.prepare('SELECT COUNT(*) as c FROM blood_camps').get().c,
-      galleryPhotos: db.prepare('SELECT COUNT(*) as c FROM gallery_photos').get().c,
-      auditLogs: db.prepare('SELECT COUNT(*) as c FROM audit_logs').get().c,
-      adminUsers: db.prepare('SELECT COUNT(*) as c FROM admin_users').get().c
-    };
-
     res.json({
       database: 'SQLite 3 (Built-in WAL Mode)',
+      mediaStorage: MediaStorage.isCloudinaryEnabled ? 'Cloudinary' : 'Local uploads/',
       filePath: dbFilePath,
       sizeBytes,
       sizeFormatted: (sizeBytes / 1024).toFixed(1) + ' KB',
@@ -3574,8 +3620,20 @@ app.get('/api/backup/info', authenticate, requireRoles('Super Admin'), (req, res
   }
 });
 
-app.get('/api/backup/download', authenticate, requireRoles('Super Admin'), (req, res) => {
+app.get('/api/backup/download', authenticate, requireRoles('Super Admin'), async (req, res) => {
   try {
+    if (isTursoEnabled) {
+      const tableRows = await dbAsync.all("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name != 'admin_sessions' ORDER BY name");
+      const snapshot = { exported_at: new Date().toISOString(), database_mode: 'turso', tables: {} };
+      for (const t of tableRows) {
+        snapshot.tables[t.name] = await dbAsync.all(`SELECT * FROM ${t.name}`);
+      }
+      await recordAudit('DATABASE-BACKUP', 'Turso Cloud Database', req.user.email, req.user.role, 'BACKUP_DOWNLOADED', null, 'Success', 'Full JSON snapshot downloaded.');
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Content-Disposition', `attachment; filename="subhas_sangha_turso_backup_${Date.now()}.json"`);
+      return res.send(JSON.stringify(snapshot, null, 2));
+    }
+
     const dbFilePath = path.join(dataDir, 'subhas_sangha.db');
     if (!fs.existsSync(dbFilePath)) {
       return res.status(404).json({ error: 'Database file not found' });
@@ -3586,7 +3644,7 @@ app.get('/api/backup/download', authenticate, requireRoles('Super Admin'), (req,
       db.exec('PRAGMA wal_checkpoint(FULL);');
     } catch (e) {}
 
-    recordAudit('DATABASE-BACKUP', 'SQLite Database', req.user.email, req.user.role, 'BACKUP_DOWNLOADED', null, 'Success', 'Full database backup downloaded.');
+    await recordAudit('DATABASE-BACKUP', 'SQLite Database', req.user.email, req.user.role, 'BACKUP_DOWNLOADED', null, 'Success', 'Full database backup downloaded.');
 
     res.download(dbFilePath, `subhas_sangha_backup_${Date.now()}.db`);
   } catch (err) {
@@ -3598,27 +3656,27 @@ app.get('/api/backup/download', authenticate, requireRoles('Super Admin'), (req,
 // 13. MANAGING COMMITTEE (PRESERVED)
 // ============================================================================
 
-app.get('/api/committee', (req, res) => {
+app.get('/api/committee', async (req, res) => {
   try {
-    const list = db.prepare('SELECT * FROM committee_members ORDER BY display_order ASC, id ASC').all();
+    const list = await dbAsync.prepare('SELECT * FROM committee_members ORDER BY display_order ASC, id ASC').all();
     res.json(list);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/committee', authenticate, requirePermission('committee.write'), (req, res) => {
+app.post('/api/committee', authenticate, requirePermission('committee.write'), async (req, res) => {
   try {
     const { designation, name, tenure, photo, contact, visible } = req.body;
     if (!designation || !name) {
       return res.status(400).json({ error: 'Designation and name are required' });
     }
 
-    const stmt = db.prepare(`
+    const stmt = dbAsync.prepare(`
       INSERT INTO committee_members (designation, name, tenure, photo, contact, visible, display_order)
       VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(display_order), 0) + 1 FROM committee_members))
     `);
-    const result = stmt.run(
+    const result = await stmt.run(
       designation.trim(),
       name.trim(),
       tenure || '2025–2027',
@@ -3627,7 +3685,7 @@ app.post('/api/committee', authenticate, requirePermission('committee.write'), (
       visible !== false ? 1 : 0
     );
 
-    recordAudit('COMMITTEE-ADD', name.trim(), req.user.email, req.user.role, 'COMMITTEE_MEMBER_ADDED', null, designation.trim(), `Added to Managing Committee as ${designation.trim()}.`);
+    await recordAudit('COMMITTEE-ADD', name.trim(), req.user.email, req.user.role, 'COMMITTEE_MEMBER_ADDED', null, designation.trim(), `Added to Managing Committee as ${designation.trim()}.`);
 
     res.status(201).json({ success: true, id: result.lastInsertRowid });
   } catch (err) {
@@ -3635,17 +3693,17 @@ app.post('/api/committee', authenticate, requirePermission('committee.write'), (
   }
 });
 
-app.put('/api/committee/:id', authenticate, requirePermission('committee.write'), (req, res) => {
+app.put('/api/committee/:id', authenticate, requirePermission('committee.write'), async (req, res) => {
   try {
     const id = req.params.id;
     const { designation, name, tenure, photo, contact, visible } = req.body;
 
-    const existing = db.prepare('SELECT * FROM committee_members WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM committee_members WHERE id = ?').get(id);
     if (!existing) {
       return res.status(404).json({ error: 'Committee member not found' });
     }
 
-    const stmt = db.prepare(`
+    const stmt = dbAsync.prepare(`
       UPDATE committee_members SET
         designation = COALESCE(?, designation),
         name = COALESCE(?, name),
@@ -3655,7 +3713,7 @@ app.put('/api/committee/:id', authenticate, requirePermission('committee.write')
         visible = COALESCE(?, visible)
       WHERE id = ?
     `);
-    stmt.run(
+    await stmt.run(
       designation !== undefined ? designation.trim() : null,
       name !== undefined ? name.trim() : null,
       tenure !== undefined ? tenure.trim() : null,
@@ -3667,7 +3725,7 @@ app.put('/api/committee/:id', authenticate, requirePermission('committee.write')
 
     const updatedName = (name !== undefined && name !== null) ? name.trim() : existing.name;
     const updatedDesig = (designation !== undefined && designation !== null) ? designation.trim() : existing.designation;
-    recordAudit('COMMITTEE-UPDATE', updatedName, req.user.email, req.user.role, 'COMMITTEE_MEMBER_UPDATED', null, updatedDesig, `Updated Managing Committee member ${updatedName} (${updatedDesig}).`);
+    await recordAudit('COMMITTEE-UPDATE', updatedName, req.user.email, req.user.role, 'COMMITTEE_MEMBER_UPDATED', null, updatedDesig, `Updated Managing Committee member ${updatedName} (${updatedDesig}).`);
 
     res.json({ success: true });
   } catch (err) {
@@ -3675,14 +3733,14 @@ app.put('/api/committee/:id', authenticate, requirePermission('committee.write')
   }
 });
 
-app.delete('/api/committee/:id', authenticate, requirePermission('committee.write'), (req, res) => {
+app.delete('/api/committee/:id', authenticate, requirePermission('committee.write'), async (req, res) => {
   try {
     const id = req.params.id;
-    const existing = db.prepare('SELECT * FROM committee_members WHERE id = ?').get(id);
-    db.prepare('DELETE FROM committee_members WHERE id = ?').run(id);
+    const existing = await dbAsync.prepare('SELECT * FROM committee_members WHERE id = ?').get(id);
+    await dbAsync.prepare('DELETE FROM committee_members WHERE id = ?').run(id);
 
     if (existing) {
-      recordAudit('COMMITTEE-DELETE', existing.name, req.user.email, req.user.role, 'COMMITTEE_MEMBER_REMOVED', null, existing.designation, `Removed ${existing.name} from Managing Committee.`);
+      await recordAudit('COMMITTEE-DELETE', existing.name, req.user.email, req.user.role, 'COMMITTEE_MEMBER_REMOVED', null, existing.designation, `Removed ${existing.name} from Managing Committee.`);
     }
 
     res.json({ success: true });
@@ -3695,9 +3753,9 @@ app.delete('/api/committee/:id', authenticate, requirePermission('committee.writ
 // 14. ADMISSION APPLICATIONS (PRESERVED)
 // ============================================================================
 
-app.get('/api/admissions', authenticate, requirePermission('admissions.read'), (req, res) => {
+app.get('/api/admissions', authenticate, requirePermission('admissions.read'), async (req, res) => {
   try {
-    const list = db.prepare(`
+    const list = await dbAsync.prepare(`
       SELECT a.*,
              (SELECT m.member_id FROM members m WHERE REPLACE(REPLACE(m.phone, ' ', ''), '-', '') = REPLACE(REPLACE(a.phone, ' ', ''), '-', '') LIMIT 1) AS assigned_member_id
       FROM admission_applications a
@@ -3709,7 +3767,7 @@ app.get('/api/admissions', authenticate, requirePermission('admissions.read'), (
   }
 });
 
-app.post('/api/admissions', formRateLimit, (req, res) => {
+app.post('/api/admissions', formRateLimit, async (req, res) => {
   try {
     const data = req.body || {};
     if (!data.fullName || !data.phone || !data.presentAddress) {
@@ -3726,8 +3784,8 @@ app.post('/api/admissions', formRateLimit, (req, res) => {
     // Validate selected identity document against configured active identity_document_types
     const docKey = String(data.idType || '').trim().toUpperCase();
     if (docKey) {
-      const configuredDoc = db.prepare('SELECT * FROM identity_document_types WHERE UPPER(doc_key) = ? AND is_active = 1').get(docKey);
-      const totalDocs = db.prepare('SELECT COUNT(*) AS c FROM identity_document_types WHERE is_active = 1').get().c;
+      const configuredDoc = await dbAsync.prepare('SELECT * FROM identity_document_types WHERE UPPER(doc_key) = ? AND is_active = 1').get(docKey);
+      const totalDocs = (await dbAsync.prepare('SELECT COUNT(*) AS c FROM identity_document_types WHERE is_active = 1').get()).c;
       if (totalDocs > 0 && !configuredDoc) {
         return res.status(400).json({ error: 'Selected identity document type is not currently enabled. Please refresh the form.' });
       }
@@ -3742,7 +3800,7 @@ app.post('/api/admissions', formRateLimit, (req, res) => {
     }
 
     // Duplicate prevention against pending/approved applications
-    const dupApp = db.prepare("SELECT id, status FROM admission_applications WHERE REPLACE(REPLACE(phone, ' ', ''), '-', '') = ? AND status IN ('Pending Review', 'Approved')").get(cleanPhone);
+    const dupApp = await dbAsync.prepare("SELECT id, status FROM admission_applications WHERE REPLACE(REPLACE(phone, ' ', ''), '-', '') = ? AND status IN ('Pending Review', 'Approved')").get(cleanPhone);
     if (dupApp) {
       return res.status(409).json({
         error: `An application for mobile number ${cleanPhone} already exists (Ref: ${dupApp.id}, Status: ${dupApp.status}). Duplicate applications are not permitted.`
@@ -3753,12 +3811,12 @@ app.post('/api/admissions', formRateLimit, (req, res) => {
 
     // CRITICAL: Never trust membership fee submitted by the frontend!
     // Always fetch authoritative price from the database for the active plan.
-    const activePlanCount = db.prepare('SELECT COUNT(*) AS c FROM membership_plans WHERE is_active = 1').get().c;
+    const activePlanCount = (await dbAsync.prepare('SELECT COUNT(*) AS c FROM membership_plans WHERE is_active = 1').get()).c;
     let selectedPlan = null;
     if (data.planId) {
-      selectedPlan = db.prepare('SELECT * FROM membership_plans WHERE id = ? AND is_active = 1').get(Number(data.planId));
+      selectedPlan = await dbAsync.prepare('SELECT * FROM membership_plans WHERE id = ? AND is_active = 1').get(Number(data.planId));
     } else if (data.type) {
-      selectedPlan = db.prepare('SELECT * FROM membership_plans WHERE LOWER(name) = LOWER(?) AND is_active = 1').get(String(data.type).trim());
+      selectedPlan = await dbAsync.prepare('SELECT * FROM membership_plans WHERE LOWER(name) = LOWER(?) AND is_active = 1').get(String(data.type).trim());
     }
 
     if (activePlanCount > 0 && !selectedPlan) {
@@ -3772,7 +3830,7 @@ app.post('/api/admissions', formRateLimit, (req, res) => {
     if (selectedPlan && data.fee !== undefined && data.fee !== null && String(data.fee).trim() !== '') {
       const submittedFee = Number(data.fee);
       if (isNaN(submittedFee) || Math.abs(submittedFee - authoritativeFee) > 0.01) {
-        recordAudit(appId, String(data.fullName).trim(), 'Public Portal', 'Applicant', 'FEE_MISMATCH_BLOCKED', String(submittedFee), String(authoritativeFee), `Blocked admission submission with tampered/stale fee ₹${submittedFee} (active DB fee ₹${authoritativeFee}).`);
+        await recordAudit(appId, String(data.fullName).trim(), 'Public Portal', 'Applicant', 'FEE_MISMATCH_BLOCKED', String(submittedFee), String(authoritativeFee), `Blocked admission submission with tampered/stale fee ₹${submittedFee} (active DB fee ₹${authoritativeFee}).`);
         return res.status(409).json({
           code: 'FEE_MISMATCH',
           current_fee: authoritativeFee,
@@ -3813,7 +3871,7 @@ app.post('/api/admissions', formRateLimit, (req, res) => {
       return res.status(400).json({ error: 'Invalid payment proof URL.' });
     }
     if (!isFreePlan && finalTxId !== 'N/A' && finalTxId.length >= 4) {
-      const dupTx = db.prepare('SELECT id FROM admission_applications WHERE LOWER(transaction_id) = ?').get(finalTxId.toLowerCase());
+      const dupTx = await dbAsync.prepare('SELECT id FROM admission_applications WHERE LOWER(transaction_id) = ?').get(finalTxId.toLowerCase());
       if (dupTx) {
         return res.status(409).json({ error: `Transaction reference '${finalTxId}' is already linked to another membership application (${dupTx.id}).` });
       }
@@ -3824,9 +3882,8 @@ app.post('/api/admissions', formRateLimit, (req, res) => {
     const studentVerStatus = isStudentPlan ? 'Pending Review' : 'Not Required';
 
     let createdMemberId = null;
-    db.exec('BEGIN IMMEDIATE TRANSACTION');
-    try {
-      db.prepare(`
+    await dbAsync.transaction(async (tx) => {
+      await tx.run(`
         INSERT INTO admission_applications (
           id, full_name, father_name, dob, gender, blood_group, occupation,
           phone, email, present_address, permanent_address, id_type, id_number,
@@ -3840,7 +3897,7 @@ app.post('/api/admissions', formRateLimit, (req, res) => {
           ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?, ?
         )
-      `).run(
+      `,
         appId,
         String(data.fullName).trim(),
         String(data.fatherName || '').trim(),
@@ -3875,19 +3932,19 @@ app.post('/api/admissions', formRateLimit, (req, res) => {
 
       // Only non-student FREE (₹0) plans auto-activate immediately without verification
       if (shouldAutoActivate) {
-        const dupMember = db.prepare("SELECT member_id FROM members WHERE REPLACE(REPLACE(phone, ' ', ''), '-', '') = ?").get(cleanPhone);
+        const dupMember = await tx.get("SELECT member_id FROM members WHERE REPLACE(REPLACE(phone, ' ', ''), '-', '') = ?", cleanPhone);
         if (dupMember) {
           createdMemberId = dupMember.member_id;
         } else {
           const year = new Date().getFullYear();
-          createdMemberId = allocateUniqueMemberId(year);
-          db.prepare(`
+          createdMemberId = await allocateUniqueMemberIdAsync(year, tx);
+          await tx.run(`
             INSERT INTO members (
               member_id, full_name, father_name, dob, phone, email,
               present_address, permanent_address, year_of_joining, category,
               blood_group, status, id_assigned_at, approved_at, notes
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active', datetime('now', 'localtime'), datetime('now', 'localtime'), ?)
-          `).run(
+          `,
             createdMemberId,
             String(data.fullName).trim(),
             String(data.fatherName || '').trim(),
@@ -3903,13 +3960,9 @@ app.post('/api/admissions', formRateLimit, (req, res) => {
           );
         }
       }
-      db.exec('COMMIT');
-    } catch (txErr) {
-      try { db.exec('ROLLBACK'); } catch (_) {}
-      throw txErr;
-    }
+    });
 
-    recordAudit(
+    await recordAudit(
       appId,
       String(data.fullName).trim(),
       'Public Portal',
@@ -3948,46 +4001,48 @@ app.post('/api/admissions', formRateLimit, (req, res) => {
 });
 
 // Public membership payment proof upload (rate-limited, image/PDF allowlist via multer)
-app.post('/api/admissions/upload-payment-proof', formRateLimit, upload.single('paymentProof'), (req, res) => {
+app.post('/api/admissions/upload-payment-proof', formRateLimit, upload.single('paymentProof'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'Please select a payment screenshot or PDF receipt.' });
-    res.status(201).json({ success: true, url: '/uploads/' + req.file.filename, filename: req.file.filename });
+    const savedProof = await MediaStorage.persistUploadedFile(req.file);
+    res.status(201).json({ success: true, url: savedProof.url, filename: savedProof.filename });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
 // Public student proof upload (rate-limited, strict image/PDF allowlist via multer)
-app.post('/api/admissions/upload-student-proof', formRateLimit, upload.single('studentProof'), (req, res) => {
+app.post('/api/admissions/upload-student-proof', formRateLimit, upload.single('studentProof'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'Please choose a Student ID Card or Bonafide Certificate file.' });
-    res.status(201).json({ success: true, url: '/uploads/' + req.file.filename, filename: req.file.filename });
+    const savedProof = await MediaStorage.persistUploadedFile(req.file);
+    res.status(201).json({ success: true, url: savedProof.url, filename: savedProof.filename });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
 // Admin verify or reject Student Membership eligibility before approval
-app.post('/api/admissions/:id/verify-student', authenticate, requirePermission('admissions.write'), (req, res) => {
+app.post('/api/admissions/:id/verify-student', authenticate, requirePermission('admissions.write'), async (req, res) => {
   try {
     const id = req.params.id;
     const { verification_status, note } = req.body || {};
     if (!['Verified', 'Rejected'].includes(verification_status)) {
       return res.status(400).json({ error: 'Invalid verification status. Use Verified or Rejected.' });
     }
-    const existing = db.prepare('SELECT * FROM admission_applications WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM admission_applications WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Application not found.' });
     if (!existing.is_student) return res.status(400).json({ error: 'This application is not a Student Membership application.' });
 
-    db.prepare('UPDATE admission_applications SET student_verification_status = ? WHERE id = ?').run(verification_status, id);
-    recordAudit(id, existing.full_name, req.user.email, req.user.role, verification_status === 'Verified' ? 'STUDENT_VERIFIED' : 'STUDENT_REJECTED', existing.student_verification_status, verification_status, note || `Student proof (${existing.student_proof_type}) marked ${verification_status}.`);
+    await dbAsync.prepare('UPDATE admission_applications SET student_verification_status = ? WHERE id = ?').run(verification_status, id);
+    await recordAudit(id, existing.full_name, req.user.email, req.user.role, verification_status === 'Verified' ? 'STUDENT_VERIFIED' : 'STUDENT_REJECTED', existing.student_verification_status, verification_status, note || `Student proof (${existing.student_proof_type}) marked ${verification_status}.`);
     res.json({ success: true, student_verification_status: verification_status, message: `Student eligibility marked as ${verification_status}.` });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.put('/api/admissions/:id/status', authenticate, requirePermission('admissions.write'), (req, res) => {
+app.put('/api/admissions/:id/status', authenticate, requirePermission('admissions.write'), async (req, res) => {
   try {
     const id = req.params.id;
     const { status } = req.body || {};
@@ -3995,7 +4050,7 @@ app.put('/api/admissions/:id/status', authenticate, requirePermission('admission
     if (!valid.includes(status)) {
       return res.status(400).json({ error: 'Invalid application status. Allowed: ' + valid.join(', ') });
     }
-    const existing = db.prepare('SELECT * FROM admission_applications WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM admission_applications WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Application not found' });
 
     // Prevent approving a Student Membership before eligibility verification!
@@ -4011,18 +4066,17 @@ app.put('/api/admissions/:id/status', authenticate, requirePermission('admission
     let alreadyApproved = false;
     if (status === 'Approved') {
       const cleanPhone = String(existing.phone || '').replace(/[^0-9]/g, '');
-      const existingMem = db.prepare('SELECT id, member_id FROM members WHERE phone = ?').get(cleanPhone);
+      const existingMem = await dbAsync.prepare('SELECT id, member_id FROM members WHERE phone = ?').get(cleanPhone);
       if (existingMem) {
         createdMemberId = existingMem.member_id;
         alreadyApproved = existing.status === 'Approved';
       } else {
-        db.exec('BEGIN IMMEDIATE TRANSACTION');
-        try {
+        await dbAsync.transaction(async (tx) => {
           const yr = new Date().getFullYear();
-          createdMemberId = allocateUniqueMemberId(yr);
+          createdMemberId = await allocateUniqueMemberIdAsync(yr, tx);
           let validity = '';
           if (existing.plan_id) {
-            const pl = db.prepare('SELECT billing_cycle FROM membership_plans WHERE id = ?').get(existing.plan_id);
+            const pl = await tx.get('SELECT billing_cycle FROM membership_plans WHERE id = ?', existing.plan_id);
             if (pl) {
               if (pl.billing_cycle === 'Lifetime') validity = 'Lifetime';
               else if (pl.billing_cycle === 'Monthly') validity = `${yr} (Monthly)`;
@@ -4030,13 +4084,13 @@ app.put('/api/admissions/:id/status', authenticate, requirePermission('admission
               else validity = pl.billing_cycle;
             }
           }
-          db.prepare(`
+          await tx.run(`
             INSERT INTO members (
               member_id, full_name, father_name, dob, phone, email,
               present_address, permanent_address, year_of_joining, category,
               blood_group, occupation, status, id_assigned_at, approved_at, membership_validity, notes, whatsapp_consent
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active', datetime('now', 'localtime'), datetime('now', 'localtime'), ?, ?, 1)
-          `).run(
+          `,
             createdMemberId,
             existing.full_name,
             existing.father_name || '',
@@ -4052,34 +4106,30 @@ app.put('/api/admissions/:id/status', authenticate, requirePermission('admission
             validity,
             `Approved from online admission application ${existing.id}.`
           );
-          db.prepare('UPDATE admission_applications SET status = ? WHERE id = ?').run(status, id);
-          db.exec('COMMIT');
-        } catch (txErr) {
-          try { db.exec('ROLLBACK'); } catch (_) {}
-          throw txErr;
-        }
+          await tx.run('UPDATE admission_applications SET status = ? WHERE id = ?', status, id);
+        });
       }
       if (existing.status !== 'Approved') {
-        db.prepare('UPDATE admission_applications SET status = ? WHERE id = ?').run(status, id);
+        await dbAsync.prepare('UPDATE admission_applications SET status = ? WHERE id = ?').run(status, id);
       }
     } else {
-      db.prepare('UPDATE admission_applications SET status = ? WHERE id = ?').run(status, id);
+      await dbAsync.prepare('UPDATE admission_applications SET status = ? WHERE id = ?').run(status, id);
     }
 
-    recordAudit(id, existing.full_name, req.user.email, req.user.role, 'ADMISSION_STATUS_CHANGE', existing.status, status, alreadyApproved ? `Repeated approval ignored; preserved existing ID ${createdMemberId}.` : (createdMemberId ? `Approved and assigned permanent Membership ID ${createdMemberId}.` : `Application status updated to ${status}.`));
+    await recordAudit(id, existing.full_name, req.user.email, req.user.role, 'ADMISSION_STATUS_CHANGE', existing.status, status, alreadyApproved ? `Repeated approval ignored; preserved existing ID ${createdMemberId}.` : (createdMemberId ? `Approved and assigned permanent Membership ID ${createdMemberId}.` : `Application status updated to ${status}.`));
     res.json({ success: true, member_id: createdMemberId, already_approved: alreadyApproved });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.delete('/api/admissions/:id', authenticate, requirePermission('admissions.write'), (req, res) => {
+app.delete('/api/admissions/:id', authenticate, requirePermission('admissions.write'), async (req, res) => {
   try {
     const id = req.params.id;
-    const existing = db.prepare('SELECT * FROM admission_applications WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM admission_applications WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Application not found' });
-    db.prepare('DELETE FROM admission_applications WHERE id = ?').run(id);
-    recordAudit(id, existing.full_name, req.user.email, req.user.role, 'ADMISSION_DELETED', existing.status, 'Deleted', 'Removed admission application record.');
+    await dbAsync.prepare('DELETE FROM admission_applications WHERE id = ?').run(id);
+    await recordAudit(id, existing.full_name, req.user.email, req.user.role, 'ADMISSION_DELETED', existing.status, 'Deleted', 'Removed admission application record.');
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -4090,7 +4140,7 @@ app.delete('/api/admissions/:id', authenticate, requirePermission('admissions.wr
 // 15. CONTACT FORM & MESSAGE MANAGEMENT
 // ============================================================================
 
-app.post('/api/contact', formRateLimit, (req, res) => {
+app.post('/api/contact', formRateLimit, async (req, res) => {
   try {
     const { name, email, phone, subject, message, website } = req.body || {};
     // Honeypot anti-spam trap: silently accept if filled by bots
@@ -4107,7 +4157,7 @@ app.post('/api/contact', formRateLimit, (req, res) => {
       return res.status(400).json({ error: 'Please provide a valid email address.' });
     }
 
-    const result = db.prepare(`
+    const result = await dbAsync.prepare(`
       INSERT INTO contact_messages (name, email, phone, subject, message, status, ip_address)
       VALUES (?, ?, ?, ?, ?, 'New', ?)
     `).run(
@@ -4129,16 +4179,16 @@ app.post('/api/contact', formRateLimit, (req, res) => {
   }
 });
 
-app.get('/api/contact-messages', authenticate, requirePermission('messages.read'), (req, res) => {
+app.get('/api/contact-messages', authenticate, requirePermission('messages.read'), async (req, res) => {
   try {
-    const list = db.prepare('SELECT * FROM contact_messages ORDER BY id DESC').all();
+    const list = await dbAsync.prepare('SELECT * FROM contact_messages ORDER BY id DESC').all();
     res.json(list);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.put('/api/contact-messages/:id', authenticate, requirePermission('messages.write'), (req, res) => {
+app.put('/api/contact-messages/:id', authenticate, requirePermission('messages.write'), async (req, res) => {
   try {
     const id = req.params.id;
     const { status, admin_notes } = req.body || {};
@@ -4146,10 +4196,10 @@ app.put('/api/contact-messages/:id', authenticate, requirePermission('messages.w
     if (status && !valid.includes(status)) {
       return res.status(400).json({ error: 'Invalid status. Allowed: ' + valid.join(', ') });
     }
-    const existing = db.prepare('SELECT * FROM contact_messages WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM contact_messages WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Message not found' });
 
-    db.prepare(`
+    await dbAsync.prepare(`
       UPDATE contact_messages SET
         status = COALESCE(?, status),
         admin_notes = COALESCE(?, admin_notes),
@@ -4157,20 +4207,20 @@ app.put('/api/contact-messages/:id', authenticate, requirePermission('messages.w
       WHERE id = ?
     `).run(status || null, admin_notes !== undefined ? String(admin_notes) : null, id);
 
-    recordAudit(`MSG-${id}`, existing.name, req.user.email, req.user.role, 'CONTACT_MESSAGE_UPDATED', existing.status, status || existing.status, 'Updated contact message status/notes.');
+    await recordAudit(`MSG-${id}`, existing.name, req.user.email, req.user.role, 'CONTACT_MESSAGE_UPDATED', existing.status, status || existing.status, 'Updated contact message status/notes.');
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.delete('/api/contact-messages/:id', authenticate, requirePermission('messages.write'), (req, res) => {
+app.delete('/api/contact-messages/:id', authenticate, requirePermission('messages.write'), async (req, res) => {
   try {
     const id = req.params.id;
-    const existing = db.prepare('SELECT * FROM contact_messages WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM contact_messages WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Message not found' });
-    db.prepare('DELETE FROM contact_messages WHERE id = ?').run(id);
-    recordAudit(`MSG-${id}`, existing.name, req.user.email, req.user.role, 'CONTACT_MESSAGE_DELETED', existing.status, 'Deleted', 'Deleted contact message.');
+    await dbAsync.prepare('DELETE FROM contact_messages WHERE id = ?').run(id);
+    await recordAudit(`MSG-${id}`, existing.name, req.user.email, req.user.role, 'CONTACT_MESSAGE_DELETED', existing.status, 'Deleted', 'Deleted contact message.');
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -4181,19 +4231,19 @@ app.delete('/api/contact-messages/:id', authenticate, requirePermission('message
 // 16. EVENTS & PROGRAMS MANAGEMENT
 // ============================================================================
 
-app.get('/api/events', optionalAuthenticate, (req, res) => {
+app.get('/api/events', optionalAuthenticate, async (req, res) => {
   try {
     const isAdmin = !!req.user;
     let query = 'SELECT * FROM events';
     if (!isAdmin) query += " WHERE status != 'Draft'";
     query += ' ORDER BY is_featured DESC, event_date DESC, id DESC';
-    res.json(db.prepare(query).all());
+    res.json(await dbAsync.prepare(query).all());
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/events', authenticate, requirePermission('events.write', 'events.draft'), (req, res) => {
+app.post('/api/events', authenticate, requirePermission('events.write', 'events.draft'), async (req, res) => {
   try {
     const { title, category, event_date, event_time, location, description, poster_url, status, is_featured } = req.body || {};
     if (!title || !event_date || !description) {
@@ -4209,7 +4259,7 @@ app.post('/api/events', authenticate, requirePermission('events.write', 'events.
     const validStatus = ['Upcoming', 'Ongoing', 'Completed', 'Cancelled', 'Draft'];
     const finalStatus = canPublish ? (validStatus.includes(status) ? status : 'Upcoming') : 'Draft';
 
-    const result = db.prepare(`
+    const result = await dbAsync.prepare(`
       INSERT INTO events (title, category, event_date, event_time, location, description, poster_url, status, is_featured)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
@@ -4224,18 +4274,18 @@ app.post('/api/events', authenticate, requirePermission('events.write', 'events.
       is_featured ? 1 : 0
     );
 
-    recordAudit(`EVT-${result.lastInsertRowid}`, String(title).trim(), req.user.email, req.user.role, canPublish ? 'EVENT_CREATED' : 'CONTENT_DRAFT_SAVED', null, finalStatus, `Created event for ${event_date}.`);
+    await recordAudit(`EVT-${result.lastInsertRowid}`, String(title).trim(), req.user.email, req.user.role, canPublish ? 'EVENT_CREATED' : 'CONTENT_DRAFT_SAVED', null, finalStatus, `Created event for ${event_date}.`);
     res.status(201).json({ success: true, id: result.lastInsertRowid, status: finalStatus });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.put('/api/events/:id', authenticate, requirePermission('events.write', 'events.draft'), (req, res) => {
+app.put('/api/events/:id', authenticate, requirePermission('events.write', 'events.draft'), async (req, res) => {
   try {
     const id = req.params.id;
     const { title, category, event_date, event_time, location, description, poster_url, status, is_featured } = req.body || {};
-    const existing = db.prepare('SELECT * FROM events WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM events WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Event not found' });
     if (poster_url && !isSafeUrl(poster_url)) {
       return res.status(400).json({ error: 'Invalid poster URL.' });
@@ -4244,7 +4294,7 @@ app.put('/api/events/:id', authenticate, requirePermission('events.write', 'even
       return res.status(403).json({ code: 'PUBLISH_DENIED', error: 'Editors cannot publish events without authorized approval.' });
     }
 
-    db.prepare(`
+    await dbAsync.prepare(`
       UPDATE events SET
         title = COALESCE(?, title),
         category = COALESCE(?, category),
@@ -4270,20 +4320,20 @@ app.put('/api/events/:id', authenticate, requirePermission('events.write', 'even
       id
     );
 
-    recordAudit(`EVT-${id}`, title || existing.title, req.user.email, req.user.role, 'EVENT_UPDATED', existing.status, status || existing.status, 'Updated event details.');
+    await recordAudit(`EVT-${id}`, title || existing.title, req.user.email, req.user.role, 'EVENT_UPDATED', existing.status, status || existing.status, 'Updated event details.');
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.delete('/api/events/:id', authenticate, requirePermission('events.delete'), (req, res) => {
+app.delete('/api/events/:id', authenticate, requirePermission('events.delete'), async (req, res) => {
   try {
     const id = req.params.id;
-    const existing = db.prepare('SELECT * FROM events WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM events WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Event not found' });
-    db.prepare('DELETE FROM events WHERE id = ?').run(id);
-    recordAudit(`EVT-${id}`, existing.title, req.user.email, req.user.role, 'EVENT_DELETED', existing.status, 'Deleted', 'Deleted event.');
+    await dbAsync.prepare('DELETE FROM events WHERE id = ?').run(id);
+    await recordAudit(`EVT-${id}`, existing.title, req.user.email, req.user.role, 'EVENT_DELETED', existing.status, 'Deleted', 'Deleted event.');
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -4294,19 +4344,19 @@ app.delete('/api/events/:id', authenticate, requirePermission('events.delete'), 
 // 17. VIDEO GALLERY
 // ============================================================================
 
-app.get('/api/videos', optionalAuthenticate, (req, res) => {
+app.get('/api/videos', optionalAuthenticate, async (req, res) => {
   try {
     const isAdmin = !!req.user;
     let query = 'SELECT * FROM videos';
     if (!isAdmin) query += " WHERE status = 'Published'";
     query += ' ORDER BY event_year DESC, id DESC';
-    res.json(db.prepare(query).all());
+    res.json(await dbAsync.prepare(query).all());
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/videos', authenticate, requirePermission('videos.write', 'videos.draft'), upload.single('video'), (req, res) => {
+app.post('/api/videos', authenticate, requirePermission('videos.write', 'videos.draft'), upload.single('video'), async (req, res) => {
   try {
     const { title, category, description, video_url, thumbnail_url, event_year, event_date, status } = req.body || {};
     if (!title || !String(title).trim()) {
@@ -4317,7 +4367,8 @@ app.post('/api/videos', authenticate, requirePermission('videos.write', 'videos.
       return res.status(403).json({ code: 'PUBLISH_DENIED', error: 'Editors cannot publish videos without authorized approval.' });
     }
     const finalStatus = canPublish ? (status === 'Hidden' ? 'Hidden' : 'Published') : 'Hidden';
-    const finalVideoUrl = req.file ? '/uploads/' + req.file.filename : String(video_url || '').trim();
+    const savedVideo = req.file ? await MediaStorage.persistUploadedFile(req.file, { resourceType: 'video' }) : null;
+    const finalVideoUrl = savedVideo ? savedVideo.url : String(video_url || '').trim();
     if (!finalVideoUrl || !isSafeUrl(finalVideoUrl)) {
       return res.status(400).json({ error: 'Please upload a valid video file or provide a valid https:// video URL.' });
     }
@@ -4325,7 +4376,7 @@ app.post('/api/videos', authenticate, requirePermission('videos.write', 'videos.
       return res.status(400).json({ error: 'Invalid thumbnail URL.' });
     }
 
-    const result = db.prepare(`
+    const result = await dbAsync.prepare(`
       INSERT INTO videos (title, category, description, video_url, thumbnail_url, event_year, event_date, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
@@ -4339,25 +4390,25 @@ app.post('/api/videos', authenticate, requirePermission('videos.write', 'videos.
       finalStatus
     );
 
-    recordAudit(`VID-${result.lastInsertRowid}`, String(title).trim(), req.user.email, req.user.role, canPublish ? 'VIDEO_ADDED' : 'CONTENT_DRAFT_SAVED', null, finalStatus, 'Added video to gallery.');
+    await recordAudit(`VID-${result.lastInsertRowid}`, String(title).trim(), req.user.email, req.user.role, canPublish ? 'VIDEO_ADDED' : 'CONTENT_DRAFT_SAVED', null, finalStatus, 'Added video to gallery.');
     res.status(201).json({ success: true, id: result.lastInsertRowid, video_url: finalVideoUrl, status: finalStatus });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.put('/api/videos/:id', authenticate, requirePermission('videos.write', 'videos.draft'), (req, res) => {
+app.put('/api/videos/:id', authenticate, requirePermission('videos.write', 'videos.draft'), async (req, res) => {
   try {
     const id = req.params.id;
     const { title, category, description, video_url, thumbnail_url, event_year, event_date, status } = req.body || {};
-    const existing = db.prepare('SELECT * FROM videos WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM videos WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Video not found' });
     if (video_url && !isSafeUrl(video_url)) return res.status(400).json({ error: 'Invalid video URL.' });
     if (!RBAC.hasPermission(req.user.role, 'videos.publish') && status === 'Published') {
       return res.status(403).json({ code: 'PUBLISH_DENIED', error: 'Editors cannot publish videos without authorized approval.' });
     }
 
-    db.prepare(`
+    await dbAsync.prepare(`
       UPDATE videos SET
         title = COALESCE(?, title),
         category = COALESCE(?, category),
@@ -4381,20 +4432,20 @@ app.put('/api/videos/:id', authenticate, requirePermission('videos.write', 'vide
       id
     );
 
-    recordAudit(`VID-${id}`, title || existing.title, req.user.email, req.user.role, 'VIDEO_UPDATED', existing.status, status || existing.status, 'Updated gallery video.');
+    await recordAudit(`VID-${id}`, title || existing.title, req.user.email, req.user.role, 'VIDEO_UPDATED', existing.status, status || existing.status, 'Updated gallery video.');
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.delete('/api/videos/:id', authenticate, requirePermission('videos.delete'), (req, res) => {
+app.delete('/api/videos/:id', authenticate, requirePermission('videos.delete'), async (req, res) => {
   try {
     const id = req.params.id;
-    const existing = db.prepare('SELECT * FROM videos WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM videos WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Video not found' });
-    db.prepare('DELETE FROM videos WHERE id = ?').run(id);
-    recordAudit(`VID-${id}`, existing.title, req.user.email, req.user.role, 'VIDEO_DELETED', existing.status, 'Deleted', 'Deleted gallery video.');
+    await dbAsync.prepare('DELETE FROM videos WHERE id = ?').run(id);
+    await recordAudit(`VID-${id}`, existing.title, req.user.email, req.user.role, 'VIDEO_DELETED', existing.status, 'Deleted', 'Deleted gallery video.');
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -4405,16 +4456,16 @@ app.delete('/api/videos/:id', authenticate, requirePermission('videos.delete'), 
 // 18. ANNUAL DURGA PUJA INFORMATION
 // ============================================================================
 
-app.get('/api/durga-puja', (req, res) => {
+app.get('/api/durga-puja', async (req, res) => {
   try {
-    const editions = db.prepare('SELECT * FROM durga_puja_info ORDER BY is_active DESC, year DESC').all();
+    const editions = await dbAsync.prepare('SELECT * FROM durga_puja_info ORDER BY is_active DESC, year DESC').all();
     res.json(editions);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/durga-puja', authenticate, requirePermission('durga_puja.write', 'durga_puja.draft'), (req, res) => {
+app.post('/api/durga-puja', authenticate, requirePermission('durga_puja.write', 'durga_puja.draft'), async (req, res) => {
   try {
     const { year, theme_title, history_text, description, committee_notes, schedule_text, cultural_programs, announcements, banner_image, is_active } = req.body || {};
     const yr = parseInt(year, 10);
@@ -4431,10 +4482,10 @@ app.post('/api/durga-puja', authenticate, requirePermission('durga_puja.write', 
     const activeFlag = canPublish && is_active ? 1 : 0;
 
     if (activeFlag) {
-      db.prepare('UPDATE durga_puja_info SET is_active = 0').run();
+      await dbAsync.prepare('UPDATE durga_puja_info SET is_active = 0').run();
     }
 
-    const result = db.prepare(`
+    const result = await dbAsync.prepare(`
       INSERT INTO durga_puja_info (year, theme_title, history_text, description, committee_notes, schedule_text, cultural_programs, announcements, banner_image, is_active)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
@@ -4450,7 +4501,7 @@ app.post('/api/durga-puja', authenticate, requirePermission('durga_puja.write', 
       activeFlag
     );
 
-    recordAudit(`PUJA-${yr}`, String(theme_title).trim(), req.user.email, req.user.role, canPublish ? 'DURGA_PUJA_CREATED' : 'CONTENT_DRAFT_SAVED', null, activeFlag ? 'Active' : 'Draft', `Added Durga Puja ${yr} information.`);
+    await recordAudit(`PUJA-${yr}`, String(theme_title).trim(), req.user.email, req.user.role, canPublish ? 'DURGA_PUJA_CREATED' : 'CONTENT_DRAFT_SAVED', null, activeFlag ? 'Active' : 'Draft', `Added Durga Puja ${yr} information.`);
     res.status(201).json({ success: true, id: result.lastInsertRowid });
   } catch (err) {
     if (String(err.message).includes('UNIQUE')) {
@@ -4460,11 +4511,11 @@ app.post('/api/durga-puja', authenticate, requirePermission('durga_puja.write', 
   }
 });
 
-app.put('/api/durga-puja/:id', authenticate, requirePermission('durga_puja.write', 'durga_puja.draft'), (req, res) => {
+app.put('/api/durga-puja/:id', authenticate, requirePermission('durga_puja.write', 'durga_puja.draft'), async (req, res) => {
   try {
     const id = req.params.id;
     const { year, theme_title, history_text, description, committee_notes, schedule_text, cultural_programs, announcements, banner_image, is_active } = req.body || {};
-    const existing = db.prepare('SELECT * FROM durga_puja_info WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM durga_puja_info WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Durga Puja edition not found' });
     if (banner_image && !isSafeUrl(banner_image)) return res.status(400).json({ error: 'Invalid banner URL.' });
     if (!RBAC.hasPermission(req.user.role, 'durga_puja.publish') && is_active) {
@@ -4472,10 +4523,10 @@ app.put('/api/durga-puja/:id', authenticate, requirePermission('durga_puja.write
     }
 
     if (is_active) {
-      db.prepare('UPDATE durga_puja_info SET is_active = 0').run();
+      await dbAsync.prepare('UPDATE durga_puja_info SET is_active = 0').run();
     }
 
-    db.prepare(`
+    await dbAsync.prepare(`
       UPDATE durga_puja_info SET
         year = COALESCE(?, year),
         theme_title = COALESCE(?, theme_title),
@@ -4503,20 +4554,20 @@ app.put('/api/durga-puja/:id', authenticate, requirePermission('durga_puja.write
       id
     );
 
-    recordAudit(`PUJA-${existing.year}`, theme_title || existing.theme_title, req.user.email, req.user.role, 'DURGA_PUJA_UPDATED', null, is_active ? 'Active' : 'Saved', `Updated Durga Puja ${existing.year} information.`);
+    await recordAudit(`PUJA-${existing.year}`, theme_title || existing.theme_title, req.user.email, req.user.role, 'DURGA_PUJA_UPDATED', null, is_active ? 'Active' : 'Saved', `Updated Durga Puja ${existing.year} information.`);
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.delete('/api/durga-puja/:id', authenticate, requirePermission('durga_puja.delete'), (req, res) => {
+app.delete('/api/durga-puja/:id', authenticate, requirePermission('durga_puja.delete'), async (req, res) => {
   try {
     const id = req.params.id;
-    const existing = db.prepare('SELECT * FROM durga_puja_info WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM durga_puja_info WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Durga Puja edition not found' });
-    db.prepare('DELETE FROM durga_puja_info WHERE id = ?').run(id);
-    recordAudit(`PUJA-${existing.year}`, existing.theme_title, req.user.email, req.user.role, 'DURGA_PUJA_DELETED', null, 'Deleted', `Removed Durga Puja ${existing.year} edition.`);
+    await dbAsync.prepare('DELETE FROM durga_puja_info WHERE id = ?').run(id);
+    await recordAudit(`PUJA-${existing.year}`, existing.theme_title, req.user.email, req.user.role, 'DURGA_PUJA_DELETED', null, 'Deleted', `Removed Durga Puja ${existing.year} edition.`);
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -4527,7 +4578,7 @@ app.delete('/api/durga-puja/:id', authenticate, requirePermission('durga_puja.de
 // ============================================================================
 // FINANCE LEDGER (INCOME & EXPENSES) & FINANCIAL REPORTS
 // ============================================================================
-app.get('/api/finance/transactions', authenticate, requirePermission('finance_ledger.read'), (req, res) => {
+app.get('/api/finance/transactions', authenticate, requirePermission('finance_ledger.read'), async (req, res) => {
   try {
     const { tx_type, search } = req.query;
     let query = 'SELECT * FROM finance_transactions WHERE 1=1';
@@ -4542,17 +4593,17 @@ app.get('/api/finance/transactions', authenticate, requirePermission('finance_le
       params.push(s, s, s);
     }
     query += ' ORDER BY tx_date DESC, id DESC';
-    res.json(db.prepare(query).all(...params));
+    res.json(await dbAsync.prepare(query).all(...params));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.get('/api/finance/summary', authenticate, requirePermission('finance.reports'), (req, res) => {
+app.get('/api/finance/summary', authenticate, requirePermission('finance.reports'), async (req, res) => {
   try {
-    const inc = db.prepare("SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count FROM finance_transactions WHERE tx_type = 'Income'").get();
-    const exp = db.prepare("SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count FROM finance_transactions WHERE tx_type = 'Expense'").get();
-    const don = db.prepare("SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count FROM donations WHERE status = 'Verified'").get();
+    const inc = await dbAsync.prepare("SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count FROM finance_transactions WHERE tx_type = 'Income'").get();
+    const exp = await dbAsync.prepare("SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count FROM finance_transactions WHERE tx_type = 'Expense'").get();
+    const don = await dbAsync.prepare("SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count FROM donations WHERE status = 'Verified'").get();
     res.json({
       verifiedDonations: don.total,
       verifiedDonationsCount: don.count,
@@ -4567,9 +4618,9 @@ app.get('/api/finance/summary', authenticate, requirePermission('finance.reports
   }
 });
 
-app.get('/api/finance/export-csv', authenticate, requirePermission('finance_ledger.export'), (req, res) => {
+app.get('/api/finance/export-csv', authenticate, requirePermission('finance_ledger.export'), async (req, res) => {
   try {
-    const rows = db.prepare('SELECT * FROM finance_transactions ORDER BY tx_date DESC, id DESC').all();
+    const rows = await dbAsync.prepare('SELECT * FROM finance_transactions ORDER BY tx_date DESC, id DESC').all();
     const headers = ['ID', 'Type', 'Category', 'Title', 'Amount (INR)', 'Date', 'Payment Method', 'Reference No', 'Notes', 'Recorded By'];
     const fields = ['id', 'tx_type', 'category', 'title', 'amount', 'tx_date', 'payment_method', 'reference_no', 'notes', 'recorded_by'];
     const csvContent = toCsv(rows, headers, fields);
@@ -4581,7 +4632,7 @@ app.get('/api/finance/export-csv', authenticate, requirePermission('finance_ledg
   }
 });
 
-app.post('/api/finance/transactions', authenticate, requirePermission('finance_ledger.write'), (req, res) => {
+app.post('/api/finance/transactions', authenticate, requirePermission('finance_ledger.write'), async (req, res) => {
   try {
     const { tx_type, category, title, amount, tx_date, payment_method, reference_no, notes } = req.body || {};
     if (!['Income', 'Expense'].includes(tx_type)) return res.status(400).json({ error: 'Transaction type must be Income or Expense.' });
@@ -4590,28 +4641,28 @@ app.post('/api/finance/transactions', authenticate, requirePermission('finance_l
     if (isNaN(numAmount) || numAmount < 0) return res.status(400).json({ error: 'Valid non-negative amount is required.' });
     const dateVal = String(tx_date || new Date().toISOString().slice(0, 10)).trim();
 
-    const result = db.prepare(`
+    const result = await dbAsync.prepare(`
       INSERT INTO finance_transactions (tx_type, category, title, amount, tx_date, payment_method, reference_no, notes, recorded_by)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(tx_type, String(category || 'General').trim(), String(title).trim(), numAmount, dateVal, String(payment_method || 'Cash').trim(), String(reference_no || '').trim(), String(notes || '').trim(), req.user.email);
 
-    recordAudit(`FIN-${result.lastInsertRowid}`, String(title).trim(), req.user.email, req.user.role, 'FINANCE_TX_CREATED', null, tx_type, `Recorded ${tx_type} of ₹${numAmount} (${category || 'General'}).`);
+    await recordAudit(`FIN-${result.lastInsertRowid}`, String(title).trim(), req.user.email, req.user.role, 'FINANCE_TX_CREATED', null, tx_type, `Recorded ${tx_type} of ₹${numAmount} (${category || 'General'}).`);
     res.status(201).json({ success: true, id: result.lastInsertRowid });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.put('/api/finance/transactions/:id', authenticate, requirePermission('finance_ledger.write'), (req, res) => {
+app.put('/api/finance/transactions/:id', authenticate, requirePermission('finance_ledger.write'), async (req, res) => {
   try {
     const id = req.params.id;
-    const existing = db.prepare('SELECT * FROM finance_transactions WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM finance_transactions WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Transaction not found.' });
     const { tx_type, category, title, amount, tx_date, payment_method, reference_no, notes } = req.body || {};
     if (tx_type && !['Income', 'Expense'].includes(tx_type)) return res.status(400).json({ error: 'Invalid transaction type.' });
     if (amount !== undefined && (isNaN(parseFloat(amount)) || parseFloat(amount) < 0)) return res.status(400).json({ error: 'Invalid amount.' });
 
-    db.prepare(`
+    await dbAsync.prepare(`
       UPDATE finance_transactions SET
         tx_type = COALESCE(?, tx_type),
         category = COALESCE(?, category),
@@ -4625,20 +4676,20 @@ app.put('/api/finance/transactions/:id', authenticate, requirePermission('financ
       WHERE id = ?
     `).run(tx_type || null, category !== undefined ? String(category).trim() : null, title !== undefined ? String(title).trim() : null, amount !== undefined ? parseFloat(amount) : null, tx_date || null, payment_method !== undefined ? String(payment_method).trim() : null, reference_no !== undefined ? String(reference_no).trim() : null, notes !== undefined ? String(notes).trim() : null, id);
 
-    recordAudit(`FIN-${id}`, title || existing.title, req.user.email, req.user.role, 'FINANCE_TX_UPDATED', existing.tx_type, tx_type || existing.tx_type, 'Updated financial ledger transaction.');
+    await recordAudit(`FIN-${id}`, title || existing.title, req.user.email, req.user.role, 'FINANCE_TX_UPDATED', existing.tx_type, tx_type || existing.tx_type, 'Updated financial ledger transaction.');
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.delete('/api/finance/transactions/:id', authenticate, requirePermission('finance_ledger.write'), (req, res) => {
+app.delete('/api/finance/transactions/:id', authenticate, requirePermission('finance_ledger.write'), async (req, res) => {
   try {
     const id = req.params.id;
-    const existing = db.prepare('SELECT * FROM finance_transactions WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM finance_transactions WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Transaction not found.' });
-    db.prepare('DELETE FROM finance_transactions WHERE id = ?').run(id);
-    recordAudit(`FIN-${id}`, existing.title, req.user.email, req.user.role, 'FINANCE_TX_DELETED', existing.tx_type, 'Deleted', `Deleted ${existing.tx_type} of ₹${existing.amount}.`);
+    await dbAsync.prepare('DELETE FROM finance_transactions WHERE id = ?').run(id);
+    await recordAudit(`FIN-${id}`, existing.title, req.user.email, req.user.role, 'FINANCE_TX_DELETED', existing.tx_type, 'Deleted', `Deleted ${existing.tx_type} of ₹${existing.amount}.`);
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -4648,41 +4699,41 @@ app.delete('/api/finance/transactions/:id', authenticate, requirePermission('fin
 // ============================================================================
 // COMMITTEE MEETING RECORDS
 // ============================================================================
-app.get('/api/meetings', authenticate, requirePermission('meetings.read'), (req, res) => {
+app.get('/api/meetings', authenticate, requirePermission('meetings.read'), async (req, res) => {
   try {
-    res.json(db.prepare('SELECT * FROM committee_meetings ORDER BY meeting_date DESC, id DESC').all());
+    res.json(await dbAsync.prepare('SELECT * FROM committee_meetings ORDER BY meeting_date DESC, id DESC').all());
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/meetings', authenticate, requirePermission('meetings.write'), (req, res) => {
+app.post('/api/meetings', authenticate, requirePermission('meetings.write'), async (req, res) => {
   try {
     const { title, meeting_date, meeting_time, location, attendees, agenda, minutes, decisions, status } = req.body || {};
     if (!title || !meeting_date) return res.status(400).json({ error: 'Meeting title and date are required.' });
     const validSt = ['Scheduled', 'Completed', 'Cancelled'];
     const finalSt = validSt.includes(status) ? status : 'Scheduled';
-    const result = db.prepare(`
+    const result = await dbAsync.prepare(`
       INSERT INTO committee_meetings (title, meeting_date, meeting_time, location, attendees, agenda, minutes, decisions, status, recorded_by)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(String(title).trim(), String(meeting_date).trim(), String(meeting_time || '').trim(), String(location || '').trim(), String(attendees || '').trim(), String(agenda || '').trim(), String(minutes || '').trim(), String(decisions || '').trim(), finalSt, req.user.email);
 
-    recordAudit(`MTG-${result.lastInsertRowid}`, String(title).trim(), req.user.email, req.user.role, 'MEETING_CREATED', null, finalSt, `Recorded committee meeting on ${meeting_date}.`);
+    await recordAudit(`MTG-${result.lastInsertRowid}`, String(title).trim(), req.user.email, req.user.role, 'MEETING_CREATED', null, finalSt, `Recorded committee meeting on ${meeting_date}.`);
     res.status(201).json({ success: true, id: result.lastInsertRowid });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.put('/api/meetings/:id', authenticate, requirePermission('meetings.write'), (req, res) => {
+app.put('/api/meetings/:id', authenticate, requirePermission('meetings.write'), async (req, res) => {
   try {
     const id = req.params.id;
-    const existing = db.prepare('SELECT * FROM committee_meetings WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM committee_meetings WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Meeting record not found.' });
     const { title, meeting_date, meeting_time, location, attendees, agenda, minutes, decisions, status } = req.body || {};
     const validSt = ['Scheduled', 'Completed', 'Cancelled'];
     const finalSt = status && validSt.includes(status) ? status : null;
-    db.prepare(`
+    await dbAsync.prepare(`
       UPDATE committee_meetings SET
         title = COALESCE(?, title),
         meeting_date = COALESCE(?, meeting_date),
@@ -4697,20 +4748,20 @@ app.put('/api/meetings/:id', authenticate, requirePermission('meetings.write'), 
       WHERE id = ?
     `).run(title !== undefined ? String(title).trim() : null, meeting_date || null, meeting_time !== undefined ? String(meeting_time).trim() : null, location !== undefined ? String(location).trim() : null, attendees !== undefined ? String(attendees).trim() : null, agenda !== undefined ? String(agenda).trim() : null, minutes !== undefined ? String(minutes).trim() : null, decisions !== undefined ? String(decisions).trim() : null, finalSt, id);
 
-    recordAudit(`MTG-${id}`, title || existing.title, req.user.email, req.user.role, 'MEETING_UPDATED', existing.status, finalSt || existing.status, 'Updated committee meeting record.');
+    await recordAudit(`MTG-${id}`, title || existing.title, req.user.email, req.user.role, 'MEETING_UPDATED', existing.status, finalSt || existing.status, 'Updated committee meeting record.');
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.delete('/api/meetings/:id', authenticate, requirePermission('meetings.write'), (req, res) => {
+app.delete('/api/meetings/:id', authenticate, requirePermission('meetings.write'), async (req, res) => {
   try {
     const id = req.params.id;
-    const existing = db.prepare('SELECT * FROM committee_meetings WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM committee_meetings WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Meeting record not found.' });
-    db.prepare('DELETE FROM committee_meetings WHERE id = ?').run(id);
-    recordAudit(`MTG-${id}`, existing.title, req.user.email, req.user.role, 'MEETING_DELETED', existing.status, 'Deleted', 'Deleted committee meeting record.');
+    await dbAsync.prepare('DELETE FROM committee_meetings WHERE id = ?').run(id);
+    await recordAudit(`MTG-${id}`, existing.title, req.user.email, req.user.role, 'MEETING_DELETED', existing.status, 'Deleted', 'Deleted committee meeting record.');
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -4720,29 +4771,29 @@ app.delete('/api/meetings/:id', authenticate, requirePermission('meetings.write'
 // ============================================================================
 // DYNAMIC MEMBERSHIP PLANS & PRICING MANAGEMENT
 // ============================================================================
-app.get('/api/membership-plans', optionalAuthenticate, (req, res) => {
+app.get('/api/membership-plans', optionalAuthenticate, async (req, res) => {
   try {
     const includeInactive = req.query.include_inactive === '1' || req.query.include_inactive === 'true';
     const canSeeAll = includeInactive && req.user && RBAC.hasPermission(req.user.role, 'pricing.read');
     const sql = canSeeAll
       ? 'SELECT * FROM membership_plans ORDER BY is_default DESC, display_order ASC, id ASC'
       : 'SELECT id, name, billing_cycle, price, description, benefits, is_active, is_default, is_student_plan, student_proof_label, student_eligibility_note, display_order, updated_at FROM membership_plans WHERE is_active = 1 ORDER BY is_default DESC, display_order ASC, id ASC';
-    res.json(db.prepare(sql).all());
+    res.json(await dbAsync.prepare(sql).all());
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.get('/api/membership-plans/history', authenticate, requirePermission('pricing.read'), (req, res) => {
+app.get('/api/membership-plans/history', authenticate, requirePermission('pricing.read'), async (req, res) => {
   try {
-    const rows = db.prepare('SELECT * FROM membership_price_history ORDER BY id DESC LIMIT 200').all();
+    const rows = await dbAsync.prepare('SELECT * FROM membership_price_history ORDER BY id DESC LIMIT 200').all();
     res.json(rows);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/membership-plans', authenticate, requirePermission('pricing.manage'), (req, res) => {
+app.post('/api/membership-plans', authenticate, requirePermission('pricing.manage'), async (req, res) => {
   try {
     const { name, billing_cycle, price, description, benefits, is_active, is_default, is_student_plan, student_proof_label, student_eligibility_note, change_note } = req.body || {};
     const cleanName = String(name || '').trim();
@@ -4761,16 +4812,14 @@ app.post('/api/membership-plans', authenticate, requirePermission('pricing.manag
     const proofLabel = studentFlag ? String(student_proof_label || 'Student ID Card or Bonafide Certificate').trim() : '';
     const eligNote = studentFlag ? String(student_eligibility_note || '').trim() : '';
 
-    let planId;
-    db.exec('BEGIN IMMEDIATE TRANSACTION');
-    try {
+    const planId = await dbAsync.transaction(async (tx) => {
       if (defaultFlag) {
-        db.prepare('UPDATE membership_plans SET is_default = 0').run();
+        await tx.run('UPDATE membership_plans SET is_default = 0');
       }
-      const result = db.prepare(`
+      const result = await tx.run(`
         INSERT INTO membership_plans (name, billing_cycle, price, description, benefits, is_active, is_default, is_student_plan, student_proof_label, student_eligibility_note, display_order, updated_by_id, updated_by_email)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(display_order), 0) + 1 FROM membership_plans), ?, ?)
-      `).run(
+      `,
         cleanName,
         finalCycle,
         numPrice,
@@ -4784,21 +4833,18 @@ app.post('/api/membership-plans', authenticate, requirePermission('pricing.manag
         req.user.id,
         req.user.email
       );
-      planId = Number(result.lastInsertRowid);
+      const newPlanId = Number(result.lastInsertRowid);
 
-      db.prepare(`
+      await tx.run(`
         INSERT INTO membership_price_history (plan_id, plan_name, old_price, new_price, change_note, admin_id, admin_email, admin_role)
         VALUES (?, ?, NULL, ?, ?, ?, ?, ?)
-      `).run(planId, cleanName, numPrice, String(change_note || 'Initial plan created').trim(), req.user.id, req.user.email, req.user.role);
+      `, newPlanId, cleanName, numPrice, String(change_note || 'Initial plan created').trim(), req.user.id, req.user.email, req.user.role);
 
-      db.exec('COMMIT');
-    } catch (txErr) {
-      try { db.exec('ROLLBACK'); } catch (_) {}
-      throw txErr;
-    }
+      return newPlanId;
+    });
 
-    recordAudit(`PLAN-${planId}`, cleanName, req.user.email, req.user.role, 'MEMBERSHIP_PLAN_CREATED', null, `₹${numPrice}`, `Created ${finalCycle} membership plan '${cleanName}' at ₹${numPrice}.`);
-    const created = db.prepare('SELECT * FROM membership_plans WHERE id = ?').get(planId);
+    await recordAudit(`PLAN-${planId}`, cleanName, req.user.email, req.user.role, 'MEMBERSHIP_PLAN_CREATED', null, `₹${numPrice}`, `Created ${finalCycle} membership plan '${cleanName}' at ₹${numPrice}.`);
+    const created = await dbAsync.prepare('SELECT * FROM membership_plans WHERE id = ?').get(planId);
     res.status(201).json({ success: true, plan: created, message: `Membership plan "${cleanName}" created at ₹${numPrice}.` });
   } catch (err) {
     if (String(err.message).includes('UNIQUE')) {
@@ -4808,10 +4854,10 @@ app.post('/api/membership-plans', authenticate, requirePermission('pricing.manag
   }
 });
 
-app.put('/api/membership-plans/:id', authenticate, requirePermission('pricing.manage'), (req, res) => {
+app.put('/api/membership-plans/:id', authenticate, requirePermission('pricing.manage'), async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const existing = db.prepare('SELECT * FROM membership_plans WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM membership_plans WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Membership plan not found.' });
 
     const { name, billing_cycle, price, description, benefits, is_active, is_default, is_student_plan, student_proof_label, student_eligibility_note, change_note } = req.body || {};
@@ -4841,33 +4887,28 @@ app.put('/api/membership-plans/:id', authenticate, requirePermission('pricing.ma
     const newEligNote = student_eligibility_note !== undefined ? String(student_eligibility_note).trim() : (existing.student_eligibility_note || '');
     const priceChanged = Math.abs(Number(existing.price) - Number(newPrice)) > 0.001;
 
-    db.exec('BEGIN IMMEDIATE TRANSACTION');
-    try {
+    await dbAsync.transaction(async (tx) => {
       if (newDefault) {
-        db.prepare('UPDATE membership_plans SET is_default = 0 WHERE id != ?').run(id);
+        await tx.run('UPDATE membership_plans SET is_default = 0 WHERE id != ?', id);
       }
-      db.prepare(`
+      await tx.run(`
         UPDATE membership_plans SET
           name = ?, billing_cycle = ?, price = ?, description = ?, benefits = ?,
           is_active = ?, is_default = ?, is_student_plan = ?, student_proof_label = ?, student_eligibility_note = ?,
           updated_by_id = ?, updated_by_email = ?,
           updated_at = datetime('now', 'localtime')
         WHERE id = ?
-      `).run(newName, newCycle, newPrice, newDesc, newBenefits, newActive, newDefault, newStudentFlag, newProofLabel, newEligNote, req.user.id, req.user.email, id);
+      `, newName, newCycle, newPrice, newDesc, newBenefits, newActive, newDefault, newStudentFlag, newProofLabel, newEligNote, req.user.id, req.user.email, id);
 
       if (priceChanged) {
-        db.prepare(`
+        await tx.run(`
           INSERT INTO membership_price_history (plan_id, plan_name, old_price, new_price, change_note, admin_id, admin_email, admin_role)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(id, newName, existing.price, newPrice, String(change_note || 'Fee updated by admin').trim(), req.user.id, req.user.email, req.user.role);
+        `, id, newName, existing.price, newPrice, String(change_note || 'Fee updated by admin').trim(), req.user.id, req.user.email, req.user.role);
       }
-      db.exec('COMMIT');
-    } catch (txErr) {
-      try { db.exec('ROLLBACK'); } catch (_) {}
-      throw txErr;
-    }
+    });
 
-    recordAudit(
+    await recordAudit(
       `PLAN-${id}`,
       newName,
       req.user.email,
@@ -4880,7 +4921,7 @@ app.put('/api/membership-plans/:id', authenticate, requirePermission('pricing.ma
         : `Updated membership plan '${newName}' (Active: ${newActive ? 'Yes' : 'No'}).`
     );
 
-    const updated = db.prepare('SELECT * FROM membership_plans WHERE id = ?').get(id);
+    const updated = await dbAsync.prepare('SELECT * FROM membership_plans WHERE id = ?').get(id);
     res.json({ success: true, plan: updated, price_changed: priceChanged, message: `Membership plan "${newName}" updated successfully.` });
   } catch (err) {
     if (String(err.message).includes('UNIQUE')) {
@@ -4890,13 +4931,13 @@ app.put('/api/membership-plans/:id', authenticate, requirePermission('pricing.ma
   }
 });
 
-app.delete('/api/membership-plans/:id', authenticate, requirePermission('pricing.manage'), (req, res) => {
+app.delete('/api/membership-plans/:id', authenticate, requirePermission('pricing.manage'), async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const existing = db.prepare('SELECT * FROM membership_plans WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM membership_plans WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Membership plan not found.' });
-    db.prepare('DELETE FROM membership_plans WHERE id = ?').run(id);
-    recordAudit(`PLAN-${id}`, existing.name, req.user.email, req.user.role, 'MEMBERSHIP_PLAN_DELETED', `₹${existing.price}`, 'Deleted', `Deleted membership plan '${existing.name}'.`);
+    await dbAsync.prepare('DELETE FROM membership_plans WHERE id = ?').run(id);
+    await recordAudit(`PLAN-${id}`, existing.name, req.user.email, req.user.role, 'MEMBERSHIP_PLAN_DELETED', `₹${existing.price}`, 'Deleted', `Deleted membership plan '${existing.name}'.`);
     res.json({ success: true, message: `Deleted plan "${existing.name}".` });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -4906,20 +4947,20 @@ app.delete('/api/membership-plans/:id', authenticate, requirePermission('pricing
 // ============================================================================
 // IDENTITY VERIFICATION DOCUMENT TYPES (STRICTLY SEPARATED FROM FEES)
 // ============================================================================
-app.get('/api/identity-documents', optionalAuthenticate, (req, res) => {
+app.get('/api/identity-documents', optionalAuthenticate, async (req, res) => {
   try {
     const includeInactive = req.query.include_inactive === '1' || req.query.include_inactive === 'true';
     const canSeeAll = includeInactive && req.user && RBAC.hasPermission(req.user.role, 'pricing.read');
     const sql = canSeeAll
       ? 'SELECT * FROM identity_document_types ORDER BY display_order ASC, id ASC'
       : 'SELECT id, doc_key, label, placeholder, input_hint, validation_pattern, max_length, is_required, is_active, display_order FROM identity_document_types WHERE is_active = 1 ORDER BY display_order ASC, id ASC';
-    res.json(db.prepare(sql).all());
+    res.json(await dbAsync.prepare(sql).all());
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.post('/api/identity-documents', authenticate, requirePermission('pricing.manage'), (req, res) => {
+app.post('/api/identity-documents', authenticate, requirePermission('pricing.manage'), async (req, res) => {
   try {
     const { doc_key, label, placeholder, input_hint, validation_pattern, max_length, is_required, is_active } = req.body || {};
     const cleanLabel = String(label || '').trim();
@@ -4931,7 +4972,7 @@ app.post('/api/identity-documents', authenticate, requirePermission('pricing.man
     }
     const maxLen = Math.min(Math.max(parseInt(max_length, 10) || 30, 1), 64);
 
-    const result = db.prepare(`
+    const result = await dbAsync.prepare(`
       INSERT INTO identity_document_types (doc_key, label, placeholder, input_hint, validation_pattern, max_length, is_required, is_active, display_order, updated_by_id, updated_by_email)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(display_order), 0) + 1 FROM identity_document_types), ?, ?)
     `).run(
@@ -4946,8 +4987,8 @@ app.post('/api/identity-documents', authenticate, requirePermission('pricing.man
       req.user.id,
       req.user.email
     );
-    const created = db.prepare('SELECT * FROM identity_document_types WHERE id = ?').get(result.lastInsertRowid);
-    recordAudit(`DOC-${created.id}`, cleanLabel, req.user.email, req.user.role, 'IDENTITY_DOC_CREATED', null, created.is_active ? 'Active' : 'Inactive', `Added identity document requirement '${cleanLabel}' (${rawKey}).`);
+    const created = await dbAsync.prepare('SELECT * FROM identity_document_types WHERE id = ?').get(result.lastInsertRowid);
+    await recordAudit(`DOC-${created.id}`, cleanLabel, req.user.email, req.user.role, 'IDENTITY_DOC_CREATED', null, created.is_active ? 'Active' : 'Inactive', `Added identity document requirement '${cleanLabel}' (${rawKey}).`);
     res.status(201).json({ success: true, document: created, message: `Added identity document "${cleanLabel}".` });
   } catch (err) {
     if (String(err.message).includes('UNIQUE')) {
@@ -4957,10 +4998,10 @@ app.post('/api/identity-documents', authenticate, requirePermission('pricing.man
   }
 });
 
-app.put('/api/identity-documents/:id', authenticate, requirePermission('pricing.manage'), (req, res) => {
+app.put('/api/identity-documents/:id', authenticate, requirePermission('pricing.manage'), async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const existing = db.prepare('SELECT * FROM identity_document_types WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM identity_document_types WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Identity document type not found.' });
     const { label, placeholder, input_hint, validation_pattern, max_length, is_required, is_active } = req.body || {};
     const cleanLabel = label !== undefined ? String(label).trim() : existing.label;
@@ -4970,7 +5011,7 @@ app.put('/api/identity-documents/:id', authenticate, requirePermission('pricing.
     }
     const maxLen = max_length !== undefined ? Math.min(Math.max(parseInt(max_length, 10) || 30, 1), 64) : existing.max_length;
 
-    db.prepare(`
+    await dbAsync.prepare(`
       UPDATE identity_document_types SET
         label = ?, placeholder = ?, input_hint = ?, validation_pattern = ?, max_length = ?,
         is_required = ?, is_active = ?, updated_by_id = ?, updated_by_email = ?, updated_at = datetime('now', 'localtime')
@@ -4987,21 +5028,21 @@ app.put('/api/identity-documents/:id', authenticate, requirePermission('pricing.
       req.user.email,
       id
     );
-    const updated = db.prepare('SELECT * FROM identity_document_types WHERE id = ?').get(id);
-    recordAudit(`DOC-${id}`, cleanLabel, req.user.email, req.user.role, 'IDENTITY_DOC_UPDATED', existing.is_active ? 'Active' : 'Inactive', updated.is_active ? 'Active' : 'Inactive', `Updated identity document '${cleanLabel}'.`);
+    const updated = await dbAsync.prepare('SELECT * FROM identity_document_types WHERE id = ?').get(id);
+    await recordAudit(`DOC-${id}`, cleanLabel, req.user.email, req.user.role, 'IDENTITY_DOC_UPDATED', existing.is_active ? 'Active' : 'Inactive', updated.is_active ? 'Active' : 'Inactive', `Updated identity document '${cleanLabel}'.`);
     res.json({ success: true, document: updated, message: `Updated identity document "${cleanLabel}".` });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.delete('/api/identity-documents/:id', authenticate, requirePermission('pricing.manage'), (req, res) => {
+app.delete('/api/identity-documents/:id', authenticate, requirePermission('pricing.manage'), async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const existing = db.prepare('SELECT * FROM identity_document_types WHERE id = ?').get(id);
+    const existing = await dbAsync.prepare('SELECT * FROM identity_document_types WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ error: 'Identity document type not found.' });
-    db.prepare('DELETE FROM identity_document_types WHERE id = ?').run(id);
-    recordAudit(`DOC-${id}`, existing.label, req.user.email, req.user.role, 'IDENTITY_DOC_DELETED', existing.doc_key, 'Deleted', `Removed identity document '${existing.label}'.`);
+    await dbAsync.prepare('DELETE FROM identity_document_types WHERE id = ?').run(id);
+    await recordAudit(`DOC-${id}`, existing.label, req.user.email, req.user.role, 'IDENTITY_DOC_DELETED', existing.doc_key, 'Deleted', `Removed identity document '${existing.label}'.`);
     res.json({ success: true, message: `Removed identity document "${existing.label}".` });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -5009,14 +5050,14 @@ app.delete('/api/identity-documents/:id', authenticate, requirePermission('prici
 });
 
 // Privacy-safe Member Dashboard & Digital Card Lookup (requires exact Membership ID + registered 10-digit mobile)
-app.post('/api/member-portal/lookup', authRateLimit, (req, res) => {
+app.post('/api/member-portal/lookup', authRateLimit, async (req, res) => {
   try {
     const memberId = String((req.body && req.body.member_id) || '').trim().toUpperCase();
     const cleanPhone = String((req.body && req.body.phone) || '').replace(/[^0-9]/g, '').slice(-10);
     if (!memberId || cleanPhone.length !== 10) {
       return res.status(400).json({ error: 'Please enter both your Membership ID and your registered 10-digit mobile number.' });
     }
-    const m = db.prepare(`
+    const m = await dbAsync.prepare(`
       SELECT member_id, full_name, category, status, year_of_joining, blood_group, photo_url,
              id_assigned_at, approved_at, membership_validity, phone
       FROM members
@@ -5046,10 +5087,16 @@ app.post('/api/member-portal/lookup', authRateLimit, (req, res) => {
   }
 });
 
-app.get('/api/health', (req, res) => {
+app.get('/api/health', async (req, res) => {
   try {
-    db.prepare('SELECT 1').get();
-    res.json({ status: 'ok', service: 'Subhas Sangha Club Portal', timestamp: new Date().toISOString() });
+    await dbAsync.get('SELECT 1 AS ok');
+    res.json({
+      status: 'ok',
+      service: 'Subhas Sangha Club Portal',
+      database_mode: storageMode,
+      media_mode: MediaStorage.isCloudinaryEnabled ? 'cloudinary' : 'local',
+      timestamp: new Date().toISOString()
+    });
   } catch (err) {
     res.status(500).json({ status: 'error', error: 'Database unavailable' });
   }
@@ -5100,20 +5147,33 @@ app.use((err, req, res, next) => {
   res.status(status).json({ error: err.message || 'An unexpected error occurred.' });
 });
 
-// Start server with clear port-conflict handling
-const server = app.listen(PORT, () => {
-  console.log(`Subhas Sangha Club Server running at http://localhost:${PORT}`);
-  console.log(`Admin Portal: http://localhost:${PORT}/admin.html`);
-  console.log(`Public Site: http://localhost:${PORT}/index.html`);
-});
-
-server.on('error', (err) => {
-  if (err.code === 'EADDRINUSE') {
-    console.error(`Error: Port ${PORT} is already in use. Stop the other process or start with a different PORT (e.g., PORT=8081).`);
-  } else {
-    console.error('Server error:', err);
+// Start server after initializing database schema & migrations (supports both local SQLite & Turso)
+let server = null;
+async function startServer() {
+  await initDatabase();
+  if (!(await isSuperAdminSetupCompleted())) {
+    await getOrCreateBootstrapTokenHash();
   }
+  server = app.listen(PORT, () => {
+    console.log(`Subhas Sangha Club Server running at http://localhost:${PORT}`);
+    console.log(`Database Mode: ${storageMode.toUpperCase()} | Media Mode: ${MediaStorage.isCloudinaryEnabled ? 'CLOUDINARY' : 'LOCAL UPLOADS'}`);
+    console.log(`Admin Portal: http://localhost:${PORT}/admin.html`);
+    console.log(`Public Site: http://localhost:${PORT}/index.html`);
+  });
+
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`Error: Port ${PORT} is already in use. Stop the other process or start with a different PORT (e.g., PORT=8081).`);
+    } else {
+      console.error('Server error:', err);
+    }
+    process.exit(1);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to initialize server:', err);
   process.exit(1);
 });
 
-module.exports = { app, server };
+module.exports = { app, startServer };

@@ -20,21 +20,6 @@ CREATE TABLE IF NOT EXISTS admin_users (
   created_at TEXT DEFAULT (datetime('now', 'localtime'))
 );
 
--- 1b. Secure Single-Use Admin Invitation Codes (SHA-256 hashed at rest)
-CREATE TABLE IF NOT EXISTS admin_invitations (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  code_hash TEXT UNIQUE NOT NULL,
-  code_prefix TEXT NOT NULL,
-  intended_email TEXT,
-  suggested_role TEXT DEFAULT 'Admin',
-  created_by TEXT NOT NULL,
-  expires_at TEXT NOT NULL,
-  used INTEGER NOT NULL DEFAULT 0,
-  used_by_email TEXT,
-  used_at TEXT,
-  created_at TEXT DEFAULT (datetime('now', 'localtime'))
-);
-
 -- 2. Master Club Members Table
 -- Statuses: Active, Pending Verification, Deceased, Resigned, Expelled, Historical / Inactive
 CREATE TABLE IF NOT EXISTS members (
@@ -498,3 +483,16 @@ CREATE TABLE IF NOT EXISTS member_id_sequences (
 );
 
 CREATE INDEX IF NOT EXISTS idx_identity_docs_active ON identity_document_types(is_active);
+
+-- 28. Persistent Admin Sessions (keeps logins alive across Render Free sleeps/restarts)
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  token_hash TEXT PRIMARY KEY,
+  admin_user_id INTEGER NOT NULL,
+  session_json TEXT NOT NULL,
+  remember_me INTEGER NOT NULL DEFAULT 0,
+  expires_at INTEGER NOT NULL,
+  created_at TEXT DEFAULT (datetime('now', 'localtime')),
+  FOREIGN KEY (admin_user_id) REFERENCES admin_users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_admin_sessions_user ON admin_sessions(admin_user_id);
+CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires ON admin_sessions(expires_at);
